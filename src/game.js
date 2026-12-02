@@ -26,7 +26,7 @@ export class Main extends Phaser.Scene {
     S.chunks = new Map(); S.chunkPool = []; S.bakeQ = [];
     S.baseMap = makeBaseMap(w); G.baseMap = S.baseMap;
     S.vehicles = []; S.vehSprites = new Map(); S.time0 = 0; S.clock = S.save.clock ?? 9 * 60; S.weather = 'sun'; S.rain = 0; S.wantedHook = null;
-    const sp = S.save.pos || w.spawn; S.me = { x: sp.x, y: sp.y, a: -Math.PI / 2, hp: 100, veh: null, crouch: false, frame: 0, walk: 0, swim: false, id: 'me', look: S.look };
+    let sp = S.save.pos || w.spawn; if (S.save.pos && (w.buildingAt(sp.x, sp.y) || (isWaterT(w.ter_(sp.x, sp.y)) && !w.onBridge(sp.x, sp.y)))) { const c = w.curb(sp.x, sp.y, 4000); sp = c ? { x: c.x, y: c.y } : w.spawn; } /* old saves from the lattice map: never load inside a building or the sea */ S.me = { x: sp.x, y: sp.y, a: -Math.PI / 2, hp: 100, veh: null, crouch: false, frame: 0, walk: 0, swim: false, id: 'me', look: S.look };
     S.meSpr = S.add.sprite(S.me.x, S.me.y, ensureLookTexture(S, S.look), 0).setDepth(30); S.meName = S.add.text(0, 0, S.look.name, { font: '600 13px Rubik', color: '#fff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(60);
     S.cam = S.cameras.main; S.cam.setBackgroundColor('#1d64aa'); S.camMode = 1; S.zoom = 1; S.camRot = 0; S.look2 = { x: 0, y: 0 };
     S.night = S.add.rectangle(0, 0, 10, 10, 0x0b1636, 0).setDepth(900).setOrigin(0.5); S.rainG = S.add.graphics().setDepth(950);
@@ -64,7 +64,7 @@ export class Main extends Phaser.Scene {
     for (const [tx, ty] of [[60, 250], [100, 230], [40, 210], [130, 260]]) this.addVehicle('atv', tx * 64, ty * 64, 0, 0x6a8a3a);
     const sp = this.world.spawn, cs = this.curbSpot(sp.x, sp.y + 120) || { x: sp.x, y: sp.y + 120, a: 0 }; this.addVehicle('muscle', cs.x, cs.y, cs.a, 0xff4fa3); this.addVehicle('jetski', 240 * 64, 296 * 64, 1.57);
   }
-  curbSpot(x, y) { const n = this.world.nearestNode(x, y); if (!n) return null; const w = this.world; if (w.hasH(n[0], n[1])) return { x: n[0] * L + 256, y: n[1] * L + 40, a: 0 }; if (w.hasV(n[0], n[1])) return { x: n[0] * L + 40, y: n[1] * L + 256, a: Math.PI / 2 }; return null; }
+  curbSpot(x, y) { const c = this.world.curb(x, y); return c ? { x: c.x, y: c.y, a: c.a } : null; }
   addVehicle(type, x, y, a, color) { const v = newVehicle(type, x, y, a, color ?? 0xffffff); this.vehicles.push(v); return v; }
   sprFor(v) { let s = this.vehSprites.get(v); if (!s) { const key = 'v_' + v.type, tex = this.textures.get(key).getSourceImage(), sc = Math.max(v.P.len / tex.height, (v.P.air ? v.P.wid : v.P.wid) / tex.width * (v.P.air ? 1 : 0.85)); s = { body: this.add.image(v.x, v.y, key).setScale(sc).setDepth(v.P.air ? 70 : 20), sh: this.add.image(v.x, v.y, key).setScale(sc).setTint(0x000000).setAlpha(0.3).setDepth(v.P.air ? 19 : 19), sc }; if (VT[v.type].tint && v.color !== 0xffffff) s.body.setTint(v.color); if (v.type === 'heli') s.rotor = this.add.rectangle(v.x, v.y, 150, 8, 0x222222, 0.55).setDepth(71); this.vehSprites.set(v, s); } return s; }
   freeSpr(v) { const s = this.vehSprites.get(v); if (s) { s.body.destroy(); s.sh.destroy(); s.rotor && s.rotor.destroy(); this.vehSprites.delete(v); } }
@@ -163,7 +163,7 @@ export class Main extends Phaser.Scene {
     const vx0 = cam.midPoint.x, vy0 = cam.midPoint.y, R2 = (rad * 0.6) ** 2;
     for (const vv of S.vehicles) { const near = d2(vv.x, vv.y, vx0, vy0) < R2; if (!near) { if (S.vehSprites.has(vv)) S.freeSpr(vv); continue; } const s = S.sprFor(vv), alt = vv.alt || 0, bob = vv.P.water && vv.bob ? Math.sin(vv.bob) * 0.03 : 0, sc = s.sc * (1 + alt * 0.6 + bob);
       s.body.setPosition(vv.x, vv.y).setRotation(vv.a + Math.PI / 2).setScale(sc); s.sh.setPosition(vv.x + 6 + alt * 140, vv.y + 8 + alt * 140).setRotation(vv.a + Math.PI / 2).setScale(s.sc * (1 + alt * 0.2)).setAlpha(vv.sunk ? 0 : 0.3 - alt * 0.15); s.body.setAlpha(vv.sunk ? 0.25 : 1);
-      s.body.setDepth(alt > 0.05 ? 70 + alt : 20); if (s.rotor) { s.rotor.setPosition(vv.x, vv.y).setRotation(S.time.now / (alt > 0 || vv.driver ? 40 : 400)).setScale(1 + alt * 0.6).setDepth(71 + alt); }
+      s.body.setDepth(alt > 0.05 ? 70 + alt : (vv.h || 0) > 0.5 ? 26 : 20); if (vv.h > 0.05 && !alt) s.body.setScale(sc * (1 + vv.h * 0.1)); if (s.rotor) { s.rotor.setPosition(vv.x, vv.y).setRotation(S.time.now / (alt > 0 || vv.driver ? 40 : 400)).setScale(1 + alt * 0.6).setDepth(71 + alt); }
       if (vv.slip > 140 && !vv.P.water && !vv.alt && Math.random() < 0.9) { const fx = Math.cos(vv.a), fy = Math.sin(vv.a), rx = -fy, ry = fx, bl = vv.P.len * 0.3, hw = vv.P.wid * 0.38; S.skid(vv.x - fx * bl + rx * hw, vv.y - fy * bl + ry * hw, vv.a); S.skid(vv.x - fx * bl - rx * hw, vv.y - fy * bl - ry * hw, vv.a); if (Math.random() < 0.35) S.puff(vv.x - fx * bl, vv.y - fy * bl, 0xdddddd, 0.8, 26, -vv.vx * 0.1, -vv.vy * 0.1, 0.45); }
       if (vv.P.water && Math.abs(vv.speed) > 80 && Math.random() < 0.6 && !isWaterT(0) ) { const fx = Math.cos(vv.a), fy = Math.sin(vv.a); S.puff(vv.x - fx * vv.P.len * 0.45, vv.y - fy * vv.P.len * 0.45, 0xffffff, 1.1, 16 + Math.abs(vv.speed) / 30, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0.55, 18); }
       if (vv.hp < vv.P.hp * 0.3 && Math.random() < 0.25) S.puff(vv.x, vv.y, vv.hp <= 0 ? 0x222222 : 0x888888, 1.2, 22, 20, -30, 0.5); if (vv.fire > 0 && Math.random() < 0.6) S.puff(vv.x + (Math.random() - .5) * 30, vv.y, 0xff8a2a, 0.5, 20, 0, -40, 0.9, 46);
@@ -185,7 +185,7 @@ export class Main extends Phaser.Scene {
   updateLights(dk) {
     const S = this, cam = S.cam; let li = 0, ci = 0; const on = dk > 0.15, a = Math.min(1, dk * 1.2);
     if (on) { const cx = cam.midPoint.x, cy = cam.midPoint.y, R = Math.hypot(cam.width, cam.height) / 2 / cam.zoom; const i0 = Math.floor((cx - R) / L), i1 = Math.ceil((cx + R) / L), j0 = Math.floor((cy - R) / L), j1 = Math.ceil((cy + R) / L);
-      for (let j = j0; j <= j1 && li < 50; j++) for (let i = i0; i <= i1 && li < 50; i++) { if (S.world.deg(i, j) < 2) continue; const lg = S.lights[li++]; lg.setPosition(i * L + 80, j * L + 80).setVisible(true).setAlpha(a * 0.85).setScale(2.4).setTint(0xffd9a0); }
+      for (const lp of S.world.lampsNear(cam.midPoint.x, cam.midPoint.y, 1400)) { if (li >= 50) break; const lg = S.lights[li++]; lg.setPosition(lp.x, lp.y).setVisible(true).setAlpha(a * 0.85).setScale(2.4).setTint(0xffd9a0); }
       for (const v of S.vehicles) { if (ci >= S.cones.length) break; if (!S.vehSprites.has(v) || v.hp <= 0 || !(v.driver || v.ai) || v.P.water) continue; const c = S.cones[ci++]; c.setPosition(v.x + Math.cos(v.a) * v.P.len * 0.45, v.y + Math.sin(v.a) * v.P.len * 0.45).setRotation(v.a).setVisible(true).setAlpha(a * 0.8); }
       for (const p of S.world.pois) { if (li >= S.lights.length) break; if (Math.abs(p.x - cx) > R || Math.abs(p.y - cy) > R) continue; const lg = S.lights[li++]; lg.setPosition(p.x, p.y - 30).setVisible(true).setAlpha(a).setScale(2).setTint([0xff4fa3, 0x35f0ff, 0xffd23a][p.name.length % 3]); }
       if (!S.me.veh && li < S.lights.length) { S.lights[li++].setPosition(S.me.x, S.me.y).setVisible(true).setAlpha(a * 0.35).setScale(2.5).setTint(0xffffff); } }

@@ -70,3 +70,32 @@ Every name in this world. Made by the naming agent (name_things); reuse these, d
 - **business jet: Offshore Aviation Loophole**: Condoway-tier private jet; it flies anywhere the IRS can't follow.
 - **helicopter: Hoverly Rotorcraft Gawker**: News and police chopper that hangs over every crime scene in Gatoria, filming you for Sweatr.
 - **swamp ATV: Muckrat Quads Squelchmaster**: Four-wheeler for the Bottoms, named for the sound its tires make and the mud that will never come out.
+
+## Roads (provisional)
+Invented by the map designer (name_things was not available); swap for name_things output if desired.
+- **Tan Line Expressway**: North-south expressway spine from the Fort Overbudget gate; the stripe it leaves on commuters' left arms is a state ID.
+- **Swampbelt Turnpike**: Toll expressway that loops through the Bottoms; the tolls are collected by gators.
+- **Condoway Crosstown Tollway**: Thorne Condoway's private east-west tollway across the bay to Lido Lux; every lane is a revenue stream.
+- **The Gnarl**: Stacked interchange where the Tollway meets the Tan Line Expressway; nobody has exited correctly on the first try.
+- **Cost Overrun Parkway**: Northern boulevard past the base; finished in 1974, still being paid for.
+- **Brochure Boulevard**: Concrete Grove's main drag, lined with the palms from the brochure.
+- **Yacht Envy Boulevard**: Bayfront boulevard where you drive past boats you'll never afford.
+- **Hairspray Causeway**: Central causeway to Lido Lux; windy enough to test any updo.
+- **Rusty Hinge Causeway / Rusty Hinge Drawbridge**: Port-to-beach causeway with a bascule bridge that opens when it feels like it.
+- **Rubberneck Drive**: Lido Lux oceanfront strip; everyone drives at walking speed to stare.
+- **Foreclosure Avenue**, **Escrow Street**, **Margin Call Avenue**, **Plaza de los Permits**, **Kickback Alley**: Downtown streets named after how the buildings got built.
+- **Lawn Flamingo Parkway**, **Minivan Mile**, **Beige Paint Way**, **Sprinkler Run**, **Gossip Diagonal**, **Flamingo Circle**, **Fine Print Lake Loop**, **Dock Envy Lane**: Cul-de-Sac Shores streets, all HOA-approved.
+- **Citrus Grudge Highway**, **Rind Road**, **Blight Line Road**: Orangegrief Acres roads.
+- **Getaway Diagonal**: Diagonal boulevard from downtown to the Keys; Pops says it's the only road in Gatoria built for leaving.
+- **Morning-After Highway**: Overseas highway hopping across the Hangover Keys.
+- **Hair of the Dog Bridge**, **Two Aspirin Bridge**, **Lost Weekend Bridge**, **Mudflap Bridge**, **Lighthouse Lane**: Keys bridges and lanes.
+- **Bayside Brag Avenue**, **Velvet Rope Alley**, **Shuffleboard Court**, **Pudding Causeway**, **Tollbooth Landing Ramp**: Lido Lux streets and links.
+- **Rent's Due Road**, **Mesa Rim Trail**, **Abduction Alley**: Lot Rent Mesa tracks.
+- **Contrail Road**, **Terminal Loop**, **Terminal Drive**: Puddlejump Field access.
+- **Classified Drive**, **Mess Hall Road**, **Base Gate Ramp**, **Overbudget Fence Gap**: Fort Overbudget.
+- **Mosquito Trail**, **Moonshine Run**, **Gatorback Levee**, **Squatch Spur**, **Levee 13 (Unlucky)**, **Airboat Landing Road**, **SwampCab Shortcut**, **Levee Launch**: Soggy Bottoms roads and stunts.
+- **Manifesto Way**, **Container Canyon**, **Container Canyon Cut**, **Bait Shop Row**: Rustwater Port streets.
+- **Exit to Nowhere**: Condoway's unfinished toll ramp that ends in midair over the bay.
+- **Fine Print Lake Leap**, **Pier Pressure**, **Lighthouse Launch**, **Runway Run**: Stunt spots.
+- **The Gnarl Ring**, **Lido Lap**, **Hangover Circuit**: Chase loops.
+- Ramp names follow "<Arterial> Exit (direction)"; **Bogside Exit** is the Turnpike exit to Lawn Flamingo Parkway.

@@ -1,6 +1,7 @@
 // Procedural chunk baking (static world) + minimap base map.
 import { T, L, NL, NN, TW, WORLD, rng, hash2, hex } from './util.js';
 import { TER, isWaterT, DISTRICTS } from './world.js';
+import { CLS as CLSR } from './roads.js';
 export const CH = 1024;
 const pats = {}; let imgs = {};
 export function setImages(o) { imgs = o; }
@@ -53,29 +54,61 @@ export function drawChunk(g, w, cx, cy, noProps) { // noProps: ground-only bake 
   for (const lt of LAYER) { g.fillStyle = pats[lt]; for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) if (ter(tx, ty) === lt) { rr(g, tx * T - 4, ty * T - 4, T + 8, T + 8, 18); g.fill(); } }
   // runway markings
   for (const lm of w.landmarks) if (lm.id === 'runway' && Math.abs(lm.x - ox - 512) < 4000 && Math.abs(lm.y - oy - 512) < 1500) { g.fillStyle = '#f4f4f4'; for (let x = 120 * T + 200; x < 204 * T - 200; x += 260) g.fillRect(x, 38 * T - 6, 140, 12); for (const ex of [120 * T + 30, 204 * T - 130]) for (let k = 0; k < 8; k++) g.fillRect(ex, 34 * T + 40 + k * 58, 100, 26); g.fillStyle = '#ffd23a'; g.fillRect(120 * T, 34 * T + 6, 84 * T, 5); g.fillRect(120 * T, 42 * T - 11, 84 * T, 5); }
-  // 3 roads
-  const i0 = Math.floor(ox / L) - 1, j0 = Math.floor(oy / L) - 1, i1 = i0 + 4, j1 = j0 + 4;
-  const segs = []; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const h = w.hasH(i, j), v = w.hasV(i, j); if (h) segs.push([i * L, j * L, (i + 1) * L, j * L, h, w.HB[j * NN + i]]); if (v) segs.push([i * L, j * L, i * L, (j + 1) * L, v, w.VB[j * NN + i]]); }
-  const rect = (s, half, ext) => { const [x0, y0, x1, y1] = s; if (y0 === y1) return [x0 - ext, y0 - half, x1 - x0 + ext * 2, half * 2]; return [x0 - half, y0 - ext, half * 2, y1 - y0 + ext * 2]; };
-  for (const s of segs) if (s[5]) { const [x, y, ww, hh] = rect(s, 78, 0); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 14, y + 18, ww, hh); g.fillStyle = '#8b8f98'; g.fillRect(x, y, ww, hh); g.fillStyle = '#5c6068'; if (s[1] === s[3]) { for (let k = x; k < x + ww; k += 128) g.fillRect(k, y + hh, 22, 30); } else for (let k = y; k < y + hh; k += 128) g.fillRect(x + ww, k, 30, 22); }
-  for (const s of segs) if (s[4] !== 3 && !s[5]) { const [x, y, ww, hh] = rect(s, 86, 86); g.fillStyle = pats.walk; g.fillRect(x, y, ww, hh); g.fillStyle = '#9d988c'; }
-  for (const s of segs) { const [x, y, ww, hh] = rect(s, s[4] === 3 ? 44 : 64, s[4] === 3 ? 44 : 64); g.fillStyle = s[4] === 3 ? pats.dirt : pats.asph; if (s[4] === 3) { rr(g, x, y, ww, hh, 30); g.fill(); } else g.fillRect(x, y, ww, hh); }
-  for (const s of segs) { if (s[4] === 3) continue; const [x0, y0, x1, y1, ty] = s, hz = y0 === y1, a = hz ? x0 : y0, b = hz ? x1 : y1, deg0 = w.deg(Math.round(x0 / L), Math.round(y0 / L)) > 2, deg1 = w.deg(Math.round(x1 / L), Math.round(y1 / L)) > 2, st = a + (deg0 ? 96 : 0), en = b - (deg1 ? 96 : 0);
-    if (ty === 2) { g.fillStyle = '#ffcf3a'; if (hz) { g.fillRect(st, y0 - 5, en - st, 3); g.fillRect(st, y0 + 2, en - st, 3); } else { g.fillRect(x0 - 5, st, 3, en - st); g.fillRect(x0 + 2, st, 3, en - st); } g.fillStyle = 'rgba(255,255,255,.85)'; if (hz) { g.fillRect(st, y0 - 60, en - st, 3); g.fillRect(st, y0 + 57, en - st, 3); } else { g.fillRect(x0 - 60, st, 3, en - st); g.fillRect(x0 + 57, st, 3, en - st); } }
-    else { g.fillStyle = 'rgba(255,255,255,.8)'; for (let k = st + 10; k < en - 30; k += 56) hz ? g.fillRect(k, y0 - 2, 30, 4) : g.fillRect(x0 - 2, k, 4, 30); }
-    if (s[5]) { g.fillStyle = '#dadde2'; if (hz) { g.fillRect(x0, y0 - 80, x1 - x0, 8); g.fillRect(x0, y0 + 72, x1 - x0, 8); } else { g.fillRect(x0 - 80, y0, 8, y1 - y0); g.fillRect(x0 + 72, y0, 8, y1 - y0); } }
-    g.fillStyle = 'rgba(255,255,255,.75)'; for (const [nx, ny, dg, dir] of [[x0, y0, deg0, 1], [x1, y1, deg1, -1]]) if (dg) for (let k = -54; k <= 54; k += 18) hz ? g.fillRect(nx + dir * 70, ny + k, 18, 9) : g.fillRect(nx + k, ny + dir * 70, 9, 18);
-  }
+  // 3 roads: the polyline network (src/roads.js), drawn by class
+  drawRoads(g, w, w.net.edgesIn(ox - 320, oy - 320, ox + CH + 320, oy + CH + 320), ox, oy);
   // 4 blocks + buildings
+  const i0 = Math.floor(ox / L) - 1, i1 = Math.floor((ox + CH) / L) + 1, j0 = Math.floor(oy / L) - 1, j1 = Math.floor((oy + CH) / L) + 1;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { if (i < 0 || j < 0 || i >= NL || j >= NL) continue; const blk = w.blocks[j * NL + i]; if (!blk) continue; drawBlock(g, w, blk); }
   // 5 props
   if (!noProps) drawProps(g, w, ox, oy);
   else { g.fillStyle = 'rgba(20,40,30,.22)'; for (let ty = oy / T; ty < oy / T + 16; ty++) for (let tx = ox / T; tx < ox / T + 16; tx++) { const p = propShadow(w, tx, ty); if (p) { g.beginPath(); g.ellipse(p[0] + 10, p[1] + 8, p[2], p[2] * 0.75, 0, 0, 7); g.fill(); } } }
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
+// ---------- road drawing ----------
+function pline(g, P) { g.beginPath(); g.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) g.lineTo(P[i][0], P[i][1]); }
+function offsetPts(P, d) { const o = []; for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; o.push([P[i][0] - (b[1] - a[1]) / l * d, P[i][1] + (b[0] - a[0]) / l * d]); } return o; }
+function trimPts(P, d0, d1) { // cut d0 px off the start and d1 off the end
+  const cut = (Q, d) => { let acc = 0; for (let i = 0; i < Q.length - 1; i++) { const l = Math.hypot(Q[i + 1][0] - Q[i][0], Q[i + 1][1] - Q[i][1]); if (acc + l >= d) { const t = (d - acc) / (l || 1); return [[Q[i][0] + (Q[i + 1][0] - Q[i][0]) * t, Q[i][1] + (Q[i + 1][1] - Q[i][1]) * t]].concat(Q.slice(i + 1)); } acc += l; } return null; };
+  let Q = d0 > 0 ? cut(P, d0) : P; if (!Q || Q.length < 2) return null; if (d1 > 0) { Q = cut(Q.slice().reverse(), d1); if (!Q || Q.length < 2) return null; Q.reverse(); } return Q; }
+const URBAN = new Set(['down', 'beach', 'sub', 'keys', 'docks']);
+function stroke(g, P, width, style, dash) { pline(g, P); g.lineWidth = width; g.strokeStyle = style; g.setLineDash(dash || []); g.stroke(); }
+export function drawRoads(g, w, es) {
+  const N = w.nodes;
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  const endTrim = (e, id) => { const n = N[id]; if (n.deg < 3) return n.deg === 1 ? 0 : 0; let m = 0; for (const i of n.e) { const o = w.edges[i]; if (o !== e && !o.dead) m = Math.max(m, o.half); } return m + 26; };
+  const ground = es.filter(e => e.cls !== 'hw').sort((a, b) => (CLSR[a.cls].rank) - (CLSR[b.cls].rank)), hws = es.filter(e => e.cls === 'hw');
+  // bridge decks (anything crossing water) with a drop shadow
+  for (const e of ground) if (e.wet) { stroke(g, offsetPts(e.pts, -0).map(p => [p[0] + 12, p[1] + 16]), e.half * 2 + 26, 'rgba(0,0,0,.25)'); stroke(g, e.pts, e.half * 2 + 22, '#a9adb4'); stroke(g, offsetPts(e.pts, e.half + 8), 5, '#e3e5e8'); stroke(g, offsetPts(e.pts, -e.half - 8), 5, '#e3e5e8'); }
+  // sidewalks + curbs
+  for (const e of ground) { const c = CLSR[e.cls]; if (!c.walk || e.wet) continue; stroke(g, e.pts, (e.half + c.walk) * 2 + 4, '#9d988c'); }
+  for (const e of ground) { const c = CLSR[e.cls]; if (!c.walk || e.wet) continue; stroke(g, e.pts, (e.half + c.walk) * 2, pats.walk); }
+  // cul-de-sac bulbs
+  for (const e of ground) for (const id of [e.a, e.b]) if (N[id].deg === 1 && (e.cls === 'res' || e.cls === 'col')) { const n = N[id], c = CLSR[e.cls]; g.fillStyle = pats.walk; g.beginPath(); g.arc(n.x, n.y, e.half + c.walk + 26, 0, 7); g.fill(); g.fillStyle = pats.asph; g.beginPath(); g.arc(n.x, n.y, e.half + 26, 0, 7); g.fill(); g.fillStyle = pats[TER.GRASS]; g.beginPath(); g.arc(n.x, n.y, 22, 0, 7); g.fill(); }
+  // asphalt / dirt
+  for (const e of ground) stroke(g, e.pts, e.half * 2, e.cls === 'dirt' ? pats.dirt : pats.asph);
+  // markings
+  for (const e of ground) { const P = trimPts(e.pts, endTrim(e, e.a), endTrim(e, e.b)); if (!P) continue;
+    if (e.cls === 'col') { for (const s of [-1, 1]) stroke(g, offsetPts(P, s * 4), 3, '#f2c230'); }
+    else if (e.cls === 'art') { if (e.wet) { stroke(g, P, 14, '#b9bcc2'); stroke(g, P, 4, '#8f949c'); } else { stroke(g, P, 28, '#d9d3c4'); stroke(g, P, 20, pats[TER.PARK]); } for (const s of [-1, 1]) { stroke(g, offsetPts(P, s * 17), 3, '#f2c230'); stroke(g, offsetPts(P, s * 50), 3, 'rgba(255,255,255,.75)', [26, 30]); stroke(g, offsetPts(P, s * (e.half - 7)), 3, 'rgba(255,255,255,.7)'); } }
+    else if (e.cls === 'ramp') for (const s of [-1, 1]) stroke(g, offsetPts(P, s * (e.half - 6)), 3, 'rgba(255,255,255,.8)');
+    if (e.wet && e.cls !== 'art') stroke(g, P, 3, '#ffcf3a', [40, 20]);
+  }
+  g.setLineDash([]);
+  // crosswalks + stop bars where streets meet in town
+  for (const e of ground) { if (e.cls === 'dirt' || e.cls === 'alley' || e.cls === 'ramp') continue;
+    for (const [id, fwd] of [[e.a, true], [e.b, false]]) { const n = N[id]; if (n.deg < 3) continue; const d = w.district(n.x, n.y); if (!d || !URBAN.has(d.id)) continue;
+      const tr = endTrim(e, id) - 18, P = fwd ? e.pts : e.pts.slice().reverse(), Q = trimPts(P, tr, 0); if (!Q) continue; const [x, y] = Q[0], b = Q[Math.min(1, Q.length - 1)], ang = Math.atan2(b[1] - y, b[0] - x);
+      g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = 'rgba(255,255,255,.82)'; for (let k = -e.half + 8; k < e.half - 10; k += 17) g.fillRect(0, k, 16, 9); g.fillRect(24, 4, 6, e.half - 8); g.restore(); } }
+  // elevated highways: drop shadow, deck, barrier, lanes
+  for (const e of hws) stroke(g, e.pts.map(p => [p[0] + 26, p[1] + 34]), e.half * 2 + 10, 'rgba(10,20,40,.3)');
+  for (const e of hws) { for (let d = 128; d < e.len; d += 256) { const k = Math.min(e.pts.length - 1, Math.round(d / 32)), p = e.pts[k]; g.fillStyle = 'rgba(10,20,40,.35)'; g.fillRect(p[0] + 14, p[1] + 20, 30, 30); g.fillStyle = '#6f747c'; g.fillRect(p[0] - 14, p[1] - 14, 28, 28); } }
+  for (const e of hws) stroke(g, e.pts, e.half * 2 + 14, '#7d838d');
+  for (const e of hws) stroke(g, e.pts, e.half * 2, pats.asph);
+  for (const e of hws) { stroke(g, e.pts, 12, '#d8dbe0'); stroke(g, e.pts, 4, '#8f949c'); for (const s of [-1, 1]) { stroke(g, offsetPts(e.pts, s * (e.half + 3)), 6, '#e4e6ea'); stroke(g, offsetPts(e.pts, s * 14), 3, '#f2c230'); stroke(g, offsetPts(e.pts, s * (e.half - 10)), 3, 'rgba(255,255,255,.85)'); for (const m of [43, 77]) stroke(g, offsetPts(e.pts, s * m), 3, 'rgba(255,255,255,.7)', [34, 40]); } g.setLineDash([]); }
+}
 function drawBlock(g, w, blk) {
   const x0 = blk.i * L + 84, y0 = blk.j * L + 84, S = 344, r = rng(blk.i * 131 + blk.j * 71);
-  if (blk.id === 'down' || blk.id === 'beach') { g.fillStyle = blk.park ? pats[TER.PARK] : pats[TER.CONC]; g.fillRect(x0 - 16, y0 - 16, S + 32, S + 32); }
+  if (blk.id === 'down' || blk.id === 'beach') { g.fillStyle = pats[TER.CONC]; for (const b of blk.lots) if (b.kind !== 'house') g.fillRect(b.x - 14, b.y - 14, b.w + 28, b.h + 28); }
   if (blk.park) { g.strokeStyle = '#e8dcc0'; g.lineWidth = 18; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + S, y0 + S); g.moveTo(x0 + S, y0); g.lineTo(x0, y0 + S); g.stroke(); g.fillStyle = '#7fd0e8'; g.beginPath(); g.arc(x0 + S / 2, y0 + S / 2, 44, 0, 7); g.fill(); g.strokeStyle = '#ddd'; g.lineWidth = 6; g.stroke(); for (let k = 0; k < 9; k++) tree(g, x0 + 30 + r() * (S - 60), y0 + 30 + r() * (S - 60), 26 + r() * 10, r); }
   if (blk.cont) for (const c of blk.cont) { const { x, y, w: cw, h: chh } = c; g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x + 8, y + 8, cw, chh); g.fillStyle = hex(c.col); g.fillRect(x, y, cw, chh); g.fillStyle = 'rgba(0,0,0,.18)'; for (let k = 6; k < cw; k += 8) g.fillRect(x + k, y, 3, chh); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x, y, cw, 3); }
   for (const b of blk.lots) drawBuilding(g, b, r);
@@ -84,7 +117,7 @@ function tree(g, x, y, s, r) { g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g
 function palm(g, x, y, s, r) { const im = imgs.palm; g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + s * 0.5, y + s * 0.5, s * 0.8, s * 0.7, 0, 0, 7); g.fill(); if (im) { g.save(); g.translate(x, y); g.rotate(r() * 6.28); g.drawImage(im, -s, -s, s * 2, s * 2); g.restore(); return; } g.strokeStyle = '#2f7d2f'; g.lineWidth = s * 0.28; g.lineCap = 'round'; for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28 + r(); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * s * 0.6, y + Math.sin(a) * s * 0.6 - 6, x + Math.cos(a) * s, y + Math.sin(a) * s); g.stroke(); } g.fillStyle = '#7a5530'; g.beginPath(); g.arc(x, y, s * 0.14, 0, 7); g.fill(); }
 export function drawBuilding(g, b, r) {
   const { x, y, w, h, ht, kind } = b, c = b.col, sh = 14 + ht * 46;
-  if (kind === 'house' && b.pool) { const px = x + w + 6 < b.blk.i * L + 84 + 344 - 60 ? x + w + 8 : x - 64, py = y + 20; g.fillStyle = '#f4f1ea'; rr(g, px - 4, py - 4, 60, 76, 10); g.fill(); g.fillStyle = '#39c6e8'; rr(g, px, py, 52, 68, 8); g.fill(); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(px + 8, py + 10, 18, 3); }
+  if (kind === 'house' && b.pool) { const f = b.front, px = f === 'W' ? x + w + 8 : f === 'E' ? x - 60 : x + w / 2 - 26, py = f === 'N' ? y + h + 8 : f === 'S' ? y - 80 : y + h / 2 - 38; g.fillStyle = '#f4f1ea'; rr(g, px - 4, py - 4, 60, 76, 10); g.fill(); g.fillStyle = '#39c6e8'; rr(g, px, py, 52, 68, 8); g.fill(); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(px + 8, py + 10, 18, 3); }
   g.fillStyle = 'rgba(10,20,40,.28)'; g.beginPath(); g.moveTo(x + w, y); g.lineTo(x + w + sh, y + sh); g.lineTo(x + w + sh, y + h + sh); g.lineTo(x + sh, y + h + sh); g.lineTo(x, y + h); g.lineTo(x + w, y + h); g.fill();
   g.fillStyle = shade(c, 0.7); g.fillRect(x, y, w, h); g.fillStyle = hex(c); g.fillRect(x + 4, y + 4, w - 8, h - 8);
   const lt = shade(c, 1.12), dk = shade(c, 0.85);
@@ -125,6 +158,7 @@ export function makeBaseMap(w) {
   for (let ty = 0; ty < TW; ty++) for (let tx = 0; tx < TW; tx++) { const t = w.ter[ty * TW + tx], col = COL[t], dk = t === 0 ? Math.max(0.6, 1 - w.sea[ty * TW + tx] / 300) : 1; for (let k = 0; k < 4; k++) { const p = ((ty * S + (k >> 1)) * TW * S + tx * S + (k & 1)) * 4; img.data[p] = col[0] * dk; img.data[p + 1] = col[1] * dk; img.data[p + 2] = col[2] * dk; img.data[p + 3] = 255; } }
   g.putImageData(img, 0, 0); const sc = S / T;
   g.fillStyle = 'rgba(70,70,80,.55)'; for (const b of w.buildings) g.fillRect(b.x * sc, b.y * sc, b.w * sc, b.h * sc);
-  g.lineCap = 'square'; for (const [A, hz] of [[w.H, 1], [w.V, 0]]) for (let j = 0; j < NN; j++) for (let i = 0; i < NN; i++) { const t = A[j * NN + i]; if (!t) continue; g.strokeStyle = t === 2 ? '#ffd86a' : t === 3 ? '#b89468' : '#f4f4f4'; g.lineWidth = t === 2 ? 3 : 2; g.beginPath(); g.moveTo(i * L * sc, j * L * sc); g.lineTo((i + hz) * L * sc, (j + 1 - hz) * L * sc); g.stroke(); }
+  g.lineCap = 'round'; g.lineJoin = 'round'; const MM = { hw: ['#ff9a3a', 4.5], ramp: ['#ffc07a', 2], art: ['#ffffff', 3.2], col: ['#f2f2f2', 2.2], res: ['#d8d8d8', 1.4], dirt: ['#b89468', 1.4] };
+  for (const k of ['dirt', 'res', 'col', 'art', 'ramp', 'hw']) for (const e of w.edges) { if (e.dead || e.cls !== k) continue; g.strokeStyle = MM[k][0]; g.lineWidth = MM[k][1]; g.beginPath(); e.pts.forEach((p, i) => i ? g.lineTo(p[0] * sc, p[1] * sc) : g.moveTo(p[0] * sc, p[1] * sc)); g.stroke(); }
   return c;
 }

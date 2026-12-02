@@ -16,7 +16,7 @@ export function install(S) {
   function spawnCop(road) {
     const P = S.me, v = P.veh, hx = v ? Math.cos(v.a) : 0, hy = v ? Math.sin(v.a) : 0, me = W.unseen > 0.5 ? { x: W.lx ?? P.x, y: W.ly ?? P.y } : P; // out of sight: reinforcements go to the last-seen spot
     const ang = road ? Math.atan2(hy, hx) : Math.random() * 6.283, dist = road ? 1100 : 1000 + Math.random() * 400, n = w.nearestNode(me.x + Math.cos(ang) * dist, me.y + Math.sin(ang) * dist); if (!n) return;
-    const x = n[0] * L, y = n[1] * L; if (d2(x, y, me.x, me.y) < 700 * 700) return;
+    const x = n.x, y = n.y; if (d2(x, y, me.x, me.y) < 700 * 700) return;
     if (road) { for (const s of [-1, 1]) { const c = S.addVehicle('police', x + s * 50 * Math.abs(hy) , y + s * 50 * Math.abs(hx), ang + Math.PI / 2); c.cop = 1; c.parked = 1; c.siren = true; c.driver = 'ai'; cops.push(c); } S.ui.toast('🚧 Roadblock ahead!'); return; }
     const c = S.addVehicle('police', x, y, Math.atan2(me.y - y, me.x - x)); c.cop = 1; c.siren = true; c.driver = 'ai'; c.pin = { thr: 0, brk: 0, steer: 0, hb: 0, boost: 0, up: 0, down: 0 }; cops.push(c);
   }

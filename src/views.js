@@ -7,7 +7,7 @@ import { T, L, NL, TW, WORLD, hash2, clamp, angDiff } from './util.js';
 import { TER, isWaterT } from './world.js';
 import { SKINS, HAIRC, CLOTH } from './look.js';
 import { FP3D, loadThree } from './fp3d.js';
-const FP3D_OPT = /[?&]fp3d\b/.test(location.search);
+const FP3D_OPT = !/[?&]fp2d\b/.test(location.search); // painterly three.js first person is the default; ?fp2d forces the 2D pseudo-3D renderer (also the automatic fallback)
 const $ = id => document.getElementById(id);
 const FOG = 2600, NEAR = 4, TS = 160; // TS = world px covered by one facade image tile
 const FAC = { tower: 'office', office: 'office', hotel: 'hotel', shop: 'shop', house: 'house', warehouse: 'warehouse', hangar: 'warehouse', trailer: 'trailer', barn: 'barn', shack: 'barn' };
@@ -34,19 +34,17 @@ export class Views {
   floor(x, y, now, inside) {
     const w = this.w; if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return pack(28, 98, 170);
     if (inside) { const b = w.buildingAt(x, y); if (b) { const ch = ((x >> 5) + (y >> 5)) & 1; return b.kind === 'house' ? pack(ch ? 170 : 160, ch ? 120 : 112, 80) : pack(ch ? 232 : 214, ch ? 226 : 208, ch ? 214 : 196); } }
-    const i = Math.round(x / L), j = Math.round(y / L), fx = x - i * L, fy = y - j * L, ax = fx < 0 ? -fx : fx, ay = fy < 0 ? -fy : fy;
-    const hT = ay < 64 ? w.hasH(fx >= 0 ? i : i - 1, j) : 0, vT = ax < 64 ? w.hasV(i, fy >= 0 ? j : j - 1) : 0, inter = ax < 64 && ay < 64 && w.deg(i, j) > 0;
-    if (hT || vT || inter) {
-      const ty = hT || vT || 1; if (ty === 3) return pack(167, 130, 90);
+    const net = w.net, ci = net.cell(x, y), rc = ci < 0 ? 0 : (net.rf[ci] & 4 ? 2 : net.rg[ci]), rf = ci < 0 ? 0 : net.rf[ci];
+    if (rc) { // road surface by class (1 res, 2 hw, 3 dirt, 4 art, 5 col, 6 alley, 7 ramp)
+      if (rc === 3) return pack(167, 130, 90);
       const n = hash2(x >> 3, y >> 3, 3) * 10 | 0; let r = 58 + n, g = 60 + n, b = 68 + n;
-      if (!inter || (ax > 64 || ay > 64)) { const along = hT ? x : y, across = hT ? ay : ax, sgn = hT ? fy : fx;
-        if (ty === 2) { if (across > 1.5 && across < 5) { r = 255; g = 207; b = 58; } else if (across > 56 && across < 60) { r = g = b = 235; } }
-        else if (across < 2.5 && (((along | 0) & 63) < 34)) { r = g = b = 240; } }
-      if (!inter && ((hT && ax > 66 && ax < 92) || (vT && ay > 66 && ay < 92))) { const k = hT ? y : x; if (((k | 0) % 18 + 18) % 18 < 9) { r = g = b = 236; } }
+      if (rc === 2) { r -= 8; g -= 8; b -= 6; } else if (rc === 6) { r += 14; g += 12; b += 8; }
+      if (rf & 8) { r = 92; g = 138; b = 74; } // planted median
+      if (rf & 16 && rc !== 2 && ((x >> 3) + (y >> 3)) % 3 === 0) { r = g = b = 228; } // junction / crosswalk speckle
       return pack(r, g, b);
     }
     const t = w.ter[(y >> 6) * TW + (x >> 6)];
-    if (!isWaterT(t) && ((ay < 86 && w.hasH(fx >= 0 ? i : i - 1, j)) || (ax < 86 && w.hasV(i, fy >= 0 ? j : j - 1)))) { const c = ((x >> 5) + (y >> 5)) & 1 ? 200 : 210; return pack(c, c - 4, c - 14); }
+    if (!isWaterT(t) && (rf & 1)) { const c = ((x >> 5) + (y >> 5)) & 1 ? 200 : 210; return pack(c, c - 4, c - 14); }
     const c = TC[t] || TC[0];
     if (isWaterT(t)) { const s = Math.sin(x * 0.03 + now * 1.6) + Math.sin(y * 0.041 - now * 1.3); const k = s > 1.6 ? 40 : s * 6; return pack(c[0] + k, c[1] + k, c[2] + k); }
     const n = (hash2(x >> 4, y >> 4, 1) - 0.5) * 22; return pack(c[0] + n, c[1] + n, c[2] + n * 0.6);
@@ -69,7 +67,7 @@ export class Views {
     if (side) { const sp = v ? Math.hypot(v.vx, v.vy) : 0; ta = -Math.PI / 2; tx = me.x + (v ? v.vx * 0.25 : 0); ty = me.y + 2200; camH = 240; fov = 0.36; pitch = 0.3; } // telephoto: near-orthographic side-on street
     else { ta = v ? v.a : me.a; tx = me.x; ty = me.y; camH = v ? (v.P.air ? 60 + v.alt * 1500 : v.P.bike ? 44 : 50) : (me.crouch ? 26 : me.swim ? 10 : 46); fov = 1.25; pitch = v && v.P.air ? 0.42 + v.alt * 0.25 : 0.5; if (!v) { this.bob += dt * (me.walk ? 9 : 0); camH += me.walk ? Math.sin(this.bob) * 2.2 : 0; } }
     const k = 1 - Math.exp(-dt * (side ? 6 : 14)); this.camX += (tx - this.camX) * k; this.camY += (ty - this.camY) * k; this.camA += angDiff(this.camA, ta) * (1 - Math.exp(-dt * (side ? 6 : 12)));
-    // first person is 2D pseudo-3D by default (road strips + scaled 2D sprites + 2D backdrops); the three.js painterly view is opt-in only (?fp3d)
+    // FIRST PERSON = painterly three.js view (Small Magic style, src/fp3d.js + src/paintfx.js); the 2D column renderer below is the fallback / ?fp2d
     if (!side && !this.fpFail && FP3D_OPT) {
       if (!this.fp) { if (!this._ld) this._ld = loadThree().then(() => { this.fp = new FP3D(S); this.apply(true); }).catch(e => { console.error('[fp3d]', e); this.fpFail = 1; S.ui.toast('3D view unavailable — using 2D first person'); }); }
       else { this.cv.style.opacity = 0; this.fp.cv.style.opacity = 1; this.fp.render(dt, this.camX, this.camY, this.camA, camH + 6, me); this.overlay(dt, false, now); return; }
@@ -163,8 +161,7 @@ export class Views {
     const R = 1500, t0x = Math.max(0, ((px - R) >> 6)), t1x = Math.min(TW - 1, ((px + R) >> 6)), t0y = Math.max(0, ((py - R) >> 6)), t1y = Math.min(TW - 1, ((py + R) >> 6)), dx = Math.cos(a), dy = Math.sin(a);
     for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) { const cx = tx * 64 + 32 - px, cy = ty * 64 + 32 - py; if (cx * dx + cy * dy < -64) continue; const key = ty * TW + tx; let p = this.propCache.get(key); if (p === undefined) { p = propFor(this.w, tx, ty); this.propCache.set(key, p); if (this.propCache.size > 60000) this.propCache.clear(); } if (p) out.push(p); }
     // street lamps at intersections
-    const i0 = Math.floor((px - R) / L), i1 = Math.ceil((px + R) / L), j0 = Math.floor((py - R) / L), j1 = Math.ceil((py + R) / L);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (this.w.deg(i, j) > 2) out.push({ x: i * L + 80, y: j * L + 80, kind: 'lamp', w: 24, h: 150 });
+    for (const l of this.w.lampsNear(px, py, R)) out.push({ x: l.x, y: l.y, kind: 'lamp', w: 24, h: 150 });
   }
   overlay(dt, side, now) {
     const S = this.S, g = this.og, W = this.ov.width, H = this.ov.height, me = S.me, v = me.veh; g.clearRect(0, 0, W, H); if (side) return;

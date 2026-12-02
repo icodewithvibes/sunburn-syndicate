@@ -7,3 +7,6 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# Mixamo characters/animations: may ship inside the game, must not be shared as files in a public repo
+assets/people/

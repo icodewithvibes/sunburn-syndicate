@@ -60,12 +60,12 @@ export class FP3D {
         boxSides(sides[fk] = sides[fk] || newArr(), b.x, b.y, b.x + b.w, b.y + b.h, H, col); boxTop(roof, b.x, b.y, b.x + b.w, b.y + b.h, H, col.clone().multiplyScalar(0.92)); boxTop(out, b.x - 1.5, b.y - 1.5, b.x + b.w + 1.5, b.y + b.h + 1.5, H - 3, null); }
       if (blk.cont) for (const k of blk.cont) { const col = new T3.Color(k.col); boxSides(sides.warehouse = sides.warehouse || newArr(), k.x, k.y, k.x + k.w, k.y + k.h, 70, col); boxTop(roof, k.x, k.y, k.x + k.w, k.y + k.h, 70, col); } }
     gm.receiveShadow = true; const lots = [], conts = []; for (let j = Math.floor(oz / L); j < Math.floor((oz + CH) / L); j++) for (let i = Math.floor(ox / L); i < Math.floor((ox + CH) / L); i++) { const blk = w.blocks[j * NL + i]; if (!blk) continue;
-      for (const b of blk.lots) lots.push({ x: b.x, y: b.y, w: b.w, h: b.h, col: b.col, seed: b.seed || 0, fk: FAC[b.kind] || 'office', H: b.kind === 'house' ? 150 : b.kind === 'trailer' ? 90 : b.kind === 'shack' ? 110 : 90 + b.ht * 520 }); if (blk.cont) conts.push(...blk.cont); }
+      for (const b of blk.lots) lots.push({ x: b.x, y: b.y, w: b.w, h: b.h, col: b.col, seed: b.seed || 0, front: b.front, fk: FAC[b.kind] || 'office', H: b.kind === 'house' ? 150 : b.kind === 'trailer' ? 90 : b.kind === 'shack' ? 110 : 90 + b.ht * 520 }); if (blk.cont) conts.push(...blk.cont); }
     const bm = buildBuildings(T3, this.bldMat, lots, conts); if (bm) grp.add(bm);
     // props (instanced): palms, trees, cypress, cactus, umbrellas, lamps
     const P = { palm: [], tree: [], cypress: [], cactus: [], umbrella: [], lamp: [] };
     for (let ty = oz >> 6; ty < (oz + CH) >> 6; ty++) for (let tx = ox >> 6; tx < (ox + CH) >> 6; tx++) { if (tx >= TW || ty >= TW) continue; const p = propFor(w, tx, ty); if (p && P[p.kind]) P[p.kind].push(p); }
-    for (let j = Math.ceil(oz / L); j * L < oz + CH; j++) for (let i = Math.ceil(ox / L); i * L < ox + CH; i++) if (w.deg(i, j) > 2) P.lamp.push({ x: i * L + 80, y: j * L + 80 });
+    for (const l of w.lampsNear(ox + CH / 2, oz + CH / 2, CH / 2)) if (l.x >= ox && l.x < ox + CH && l.y >= oz && l.y < oz + CH) P.lamp.push({ x: l.x, y: l.y });
     // grass clumps on grassy tiles (not on roads/sidewalks/buildings)
     const m4 = new T3.Matrix4(), q = new T3.Quaternion(), v1 = new T3.Vector3(), s1 = new T3.Vector3(), up = new T3.Vector3(0, 1, 0);
     const inst = (geo, mat, list, f) => { if (!list.length) return; const im = new T3.InstancedMesh(geo, mat, list.length); list.forEach((p, n) => { f(p, n); m4.compose(v1, q, s1); im.setMatrixAt(n, m4); }); im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; grp.add(im); };
@@ -107,7 +107,7 @@ export class FP3D {
     const sa = (h - 6) / 12 * Math.PI, sd = au.uSun.value.set(-Math.cos(sa) * 0.8, Math.max(0.18, Math.sin(sa)), -0.35).normalize();
     const sx = Math.round(camX / 16) * 16, sz = Math.round(camY / 16) * 16; this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + sd.x * 1500, sd.y * 1500, sz + sd.z * 1500);
     // neon lamps: the 4 nearest junction lamps
-    if (au.uLampOn.value) { let k = 0; const i0 = Math.round(camX / L), j0 = Math.round(camY / L); for (let dj = -1; dj <= 1 && k < 4; dj++) for (let di = -1; di <= 1 && k < 4; di++) { const i = i0 + di, j = j0 + dj; if (Math.abs(di) + Math.abs(dj) > 1 || !this.w.deg(i, j)) continue; au.uLamp.value[k++].set(i * L + 74, 150, j * L + 80, 260); } }
+    if (au.uLampOn.value) { let k = 0; const ls = this.w.lampsNear(camX, camY, 700).sort((a, b) => (a.x - camX) ** 2 + (a.y - camY) ** 2 - (b.x - camX) ** 2 - (b.y - camY) ** 2); for (const l of ls) { if (k >= 4) break; au.uLamp.value[k++].set(l.x, 150, l.y, 260); } }
     for (const cl of this.clouds) { const u = cl.userData; u.a += dt * 0.004; cl.position.set(camX + Math.cos(u.a) * u.d, u.h, camY + Math.sin(u.a) * u.d); cl.material.opacity = 0.95 * (1 - dk * 0.7); }
     this.water.position.set(camX, -3, camY); this.waterTex.offset.set(camX / (FAR * 3) * 24 + S.time.now / 40000, camY / (FAR * 3) * 24 + S.time.now / 25000);
     // vehicles near the camera

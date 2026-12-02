@@ -107,7 +107,7 @@ export function kindTexture(T3, w) {
   for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) {
     const x = cx * 32 + 16, y = cy * 32 + 16, t = w.ter[(y >> 6) * TW + (x >> 6)];
     const grass = t === 3 || t === 10 || t === 4 || t === 7, sand = t === 2 || t === 6; if (!grass && !sand) continue;
-    const fx = x - Math.round(x / L) * L, fy = y - Math.round(y / L) * L; if ((Math.abs(fx) < 100 || Math.abs(fy) < 100) && (w.roadAt(x + 24, y) || w.roadAt(x - 24, y) || w.roadAt(x, y + 24) || w.roadAt(x, y - 24))) continue;
+    if ((w.walkAt ? w.walkAt(x, y) : 0) || (w.roadAt(x + 24, y) || w.roadAt(x - 24, y) || w.roadAt(x, y + 24) || w.roadAt(x, y - 24))) continue;
     if (w.roadAt(x, y) || w.buildingAt(x, y)) continue;
     const o = (cy * N + cx) * 4; d[o] = grass ? 255 : 0; d[o + 1] = sand ? 255 : 0; d[o + 2] = t === 10 ? 255 : t === 3 ? 120 : t === 7 ? 70 : t === 4 ? 40 : 0; d[o + 3] = 255;
   }
@@ -259,7 +259,7 @@ export function buildBuildings(T3, mat, lots, conts) {
     if (tall) for (let y = 64; y < H - 30; y += 64) box(x0 - 1.8, y - 3, z0 - 1.8, x1 + 1.8, y + 3, z1 + 1.8, trim, 1);
     box(x0 - 2.5, H, z0 - 2.5, x1 + 2.5, H + (house ? 7 : 12), z1 + 2.5, house ? terra : trim, 1);
     // front = side nearest its block edge
-    const i = Math.floor(b.x / 512), j = Math.floor(b.y / 512), d = [b.x - i * 512, (i + 1) * 512 - x1, b.y - j * 512, (j + 1) * 512 - z1], f = d.indexOf(Math.min(...d));
+    const i = Math.floor(b.x / 512), j = Math.floor(b.y / 512), d = [b.x - i * 512, (i + 1) * 512 - x1, b.y - j * 512, (j + 1) * 512 - z1], f = b.front ? { W: 0, E: 1, N: 2, S: 3 }[b.front] : d.indexOf(Math.min(...d));
     const slab = (y, dep, th, col, kind, inset) => { const e = inset; if (f === 0) box(x0 - dep, y, z0 + e, x0, y + th, z1 - e, col, kind); else if (f === 1) box(x1, y, z0 + e, x1 + dep, y + th, z1 - e, col, kind); else if (f === 2) box(x0 + e, y, z0 - dep, x1 - e, y + th, z0, col, kind); else box(x0 + e, y, z1, x1 - e, y + th, z1 + dep, col, kind); };
     if (b.fk === 'shop') slab(50, 16, 3, new T3.Color(['#ff5f8a', '#2fc6c0', '#ffb43a', '#7a6cff'][(b.seed >>> 0) % 4] || '#ff5f8a'), 3, 6);
     if (b.fk === 'hotel') for (let y = 70; y < H - 40; y += 64) { slab(y, 11, 3, trim, 1, 10); }

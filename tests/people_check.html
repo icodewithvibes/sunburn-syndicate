@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8"><title>people check</title>
+<style>body{margin:0;background:#9fd3ff;overflow:hidden}#log{position:fixed;left:8px;top:8px;font:13px system-ui;background:#fff9;padding:6px 10px;border-radius:8px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><div id="log">loading…</div>
+<script type="module">
+// Loads Mixamo characters + shared animation clips (one skeleton for all), strips forward drift from locomotion
+// clips, and shows each character playing a different clip. window.__check reports what loaded.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';  // characters are meshopt-compressed
+const base = '../assets/people/';
+const meta = await (await fetch(base + 'people.json')).json();
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
+r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9fd3ff');
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100); cam.position.set(0, 1.6, 9); cam.lookAt(0, 1, 0);
+scene.add(new THREE.HemisphereLight('#bfe3ff', '#6b8f4e', 1.2));
+const sun = new THREE.DirectionalLight('#fff1d6', 2.2); sun.position.set(4, 8, 5); sun.castShadow = true; scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#7fb069' }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const clips = {};
+for (const a of meta.anims) {
+  const g = await loader.loadAsync(base + 'anims/' + a + '.glb');
+  const c = g.animations.find(x => x.tracks.length) || g.animations[0];
+  if (!c) continue;
+  c.name = a;
+  if (meta.locomotion.includes(a)) {  // keep the bounce, drop the drift: the game moves the character itself
+    for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i += 3) { t.values[i] = t.values[0]; t.values[i + 2] = t.values[2]; }
+  }
+  clips[a] = c;
+}
+// Mixamo prefixes bone names per character ("mixamorig:", "mixamorig5:" …). Match by base name, and scale the hips'
+// movement to this character's own hip height, so any clip plays on anyone.
+const base_ = n => n.replace(/^mixamorig\d*[:_]?/i, '');
+function retarget(clip, model) {
+  const names = {}; let hipsY = 0;
+  model.traverse(o => { if (o.isBone) { names[base_(o.name)] = o.name; if (base_(o.name) === 'Hips') hipsY = o.position.y; } });
+  const hipsTrack = clip.tracks.find(t => /Hips\.position$/.test(base_(t.name.split('.')[0]) + '.' + t.name.split('.').pop()));
+  const k = hipsTrack && hipsTrack.values[1] ? hipsY / hipsTrack.values[1] : 1;
+  const tracks = [];
+  for (const t of clip.tracks) {
+    const [node, prop] = [t.name.slice(0, t.name.lastIndexOf('.')), t.name.slice(t.name.lastIndexOf('.') + 1)];
+    const target = names[base_(node)]; if (!target) continue;
+    const nt = t.clone(); nt.name = target + '.' + prop;
+    if (prop === 'position') { if (base_(node) !== 'Hips') continue; nt.values = nt.values.map(v => v * k); }
+    tracks.push(nt);
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+const show = ['walk', 'run', 'crouch_walk', 'idle', 'dance', 'phone', 'punch', 'sprint', 'pickup', 'jump', 'swim'];
+const mixers = [], report = [];
+let i = 0;
+for (const name of meta.characters) {
+  const g = await loader.loadAsync(base + name + '.glb');
+  const m = g.scene; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  const box = new THREE.Box3().setFromObject(m), h = box.max.y - box.min.y;
+  m.scale.setScalar(1.75 / (h || 1));                // everyone about 1.75 m tall
+  m.position.set((i - (meta.characters.length - 1) / 2) * 1.2, 0, 0);
+  scene.add(m);
+  const mixer = new THREE.AnimationMixer(m), clip = clips[show[i % show.length]];
+  if (clip) mixer.clipAction(retarget(clip, m)).play();
+  mixers.push(mixer);
+  report.push({ name, height_raw: +h.toFixed(2), clip: clip && clip.name, bones: (() => { let n = 0; m.traverse(o => o.isBone && n++); return n; })() });
+  i++;
+}
+window.__check = { characters: report, clips: Object.keys(clips) };
+document.getElementById('log').textContent = `${report.length} characters, ${Object.keys(clips).length} clips`;
+const clock = new THREE.Clock();
+(function loop() { const dt = clock.getDelta(); mixers.forEach(m => m.update(dt)); r.render(scene, cam); requestAnimationFrame(loop); })();
+</script></body></html>

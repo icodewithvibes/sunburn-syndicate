@@ -1,5 +1,7 @@
 // Seeded world generator: same world on every machine.
 import { T, L, NL, NN, TW, WORLD, rng, hash2, fbm, clamp } from './util.js';
+import { Net, CLS, F, GS, GN } from './roads.js';
+import * as MAP from './mapdata.js';
 export const TER = { DEEP: 0, SHAL: 1, SAND: 2, GRASS: 3, SWAMP: 4, MUD: 5, DESERT: 6, FARM: 7, CONC: 8, RUNWAY: 9, PARK: 10, REEF: 11 };
 export const isWaterT = t => t === 0 || t === 1 || t === 5 || t === 11;
 export const DISTRICTS = [
@@ -27,8 +29,7 @@ export class World {
   constructor(seed = 1337) {
     this.seed = seed; this.size = WORLD; const r = this.r = rng(seed);
     this.ter = new Uint8Array(TW * TW); this.dis = new Uint8Array(TW * TW); this.sea = new Uint8Array(TW * TW);
-    this.H = new Uint8Array(NN * NN); this.V = new Uint8Array(NN * NN); this.HB = new Uint8Array(NN * NN); this.VB = new Uint8Array(NN * NN);
-    this.blocks = new Array(NL * NL); this.cols = Array.from({ length: NL * NL }, () => []);
+    this.blocks = new Array(NL * NL); this.bidx = new Array(NL * NL); this.cols = Array.from({ length: NL * NL }, () => []);
     this.pois = []; this.buildings = []; this.landmarks = [];
     this.genTerrain(); this.genRoads(); this.genBuildings(); this.genLandmarks();
   }
@@ -74,34 +75,15 @@ export class World {
   }
   ter_(x, y) { const tx = (x / T) | 0, ty = (y / T) | 0; if (tx < 0 || ty < 0 || tx >= TW || ty >= TW) return TER.DEEP; return this.ter[ty * TW + tx]; }
   district(x, y) { const tx = (x / T) | 0, ty = (y / T) | 0; if (tx < 0 || ty < 0 || tx >= TW || ty >= TW) return null; const d = this.dis[ty * TW + tx]; return d ? DISTRICTS[d - 1] : null; }
-  setPath(pts, type) { for (let k = 0; k < pts.length - 1; k++) { let [i0, j0] = pts[k], [i1, j1] = pts[k + 1]; if (j0 === j1) { for (let i = Math.min(i0, i1); i < Math.max(i0, i1); i++) this.H[j0 * NN + i] = Math.max(this.H[j0 * NN + i], type); } else for (let j = Math.min(j0, j1); j < Math.max(j0, j1); j++) this.V[j * NN + i0] = Math.max(this.V[j * NN + i0], type); } }
-  fillGrid(i0, j0, i1, j1, type, rem) { const r = this.r; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { if (i < i1 && r() >= rem) this.H[j * NN + i] = this.H[j * NN + i] || type; if (j < j1 && r() >= rem) this.V[j * NN + i] = this.V[j * NN + i] || type; } }
-  genRoads() {
-    this.fillGrid(26, 10, 37, 25, 1, 0); this.fillGrid(14, 9, 26, 25, 1, 0.12); this.fillGrid(19, 26, 37, 36, 1, 0.18); this.fillGrid(27, 2, 36, 9, 1, 0.35); this.fillGrid(15, 2, 25, 4, 1, 0.3);
-    for (let j = 4; j <= 33; j++) { this.H[j * NN + 40] = 1; this.H[j * NN + 41] = 1; } this.setPath([[40, 4], [40, 33]], 1); this.setPath([[42, 4], [42, 33]], 1); this.setPath([[41, 4], [41, 33]], 1);
-    for (const p of HW) this.setPath(p, 2); for (const p of DIRT) this.setPath(p, 3);
-    const nodeWater = (i, j) => isWaterT(this.ter_(i * L, j * L));
-    for (let j = 0; j < NN; j++) for (let i = 0; i < NN; i++) {
-      const k = j * NN + i;
-      for (const [A, B, di, dj] of [[this.H, this.HB, 1, 0], [this.V, this.VB, 0, 1]]) {
-        if (!A[k]) continue; if (i + di > NL || j + dj > NL) { A[k] = 0; continue; }
-        let wet = 0; for (let s = 0; s <= 8; s++) if (isWaterT(this.ter_((i + di * s / 8) * L, (j + dj * s / 8) * L))) wet++;
-        if (wet && A[k] !== 2 && (nodeWater(i, j) || nodeWater(i + di, j + dj)) && A[k] !== 3) { if (wet > 4) { A[k] = 0; continue; } }
-        if (wet) B[k] = 1;
-      }
-    }
-  }
-  hasH(i, j) { return i >= 0 && j >= 0 && i < NL && j <= NL ? this.H[j * NN + i] : 0; }
-  hasV(i, j) { return i >= 0 && j >= 0 && i <= NL && j < NL ? this.V[j * NN + i] : 0; }
-  nbrs(i, j, out) { out.length = 0; if (this.hasH(i, j)) out.push(i + 1, j); if (this.hasH(i - 1, j)) out.push(i - 1, j); if (this.hasV(i, j)) out.push(i, j + 1); if (this.hasV(i, j - 1)) out.push(i, j - 1); return out; }
-  deg(i, j) { return (this.hasH(i, j) ? 1 : 0) + (this.hasH(i - 1, j) ? 1 : 0) + (this.hasV(i, j) ? 1 : 0) + (this.hasV(i, j - 1) ? 1 : 0); }
-  roadAt(x, y) { // returns road type under point (0 none)
-    const i = Math.round(x / L), j = Math.round(y / L), fx = x - i * L, fy = y - j * L;
-    if (Math.abs(fy) < 64) { const ii = fx >= 0 ? i : i - 1; const t = this.hasH(ii, j); if (t) return t; if (Math.abs(fx) < 64 && this.deg(i, j)) return 1; }
-    if (Math.abs(fx) < 64) { const jj = fy >= 0 ? j : j - 1; const t = this.hasV(i, jj); if (t) return t; }
-    return 0;
-  }
-  onBridge(x, y) { const i = Math.round(x / L), j = Math.round(y / L), fx = x - i * L, fy = y - j * L; if (Math.abs(fy) < 70) { const ii = fx >= 0 ? i : i - 1; if (this.hasH(ii, j)) return true; } if (Math.abs(fx) < 70) { const jj = fy >= 0 ? j : j - 1; if (this.hasV(i, jj)) return true; } return Math.abs(fx) < 70 && Math.abs(fy) < 70 && this.deg(i, j) > 0; }
+  // ---------- roads: polyline network with a class hierarchy (src/roads.js, data in src/mapdata.js) ----------
+  genRoads() { this.net = new Net(this, MAP, rng(this.seed + 5)); this.nodes = this.net.nodes; this.edges = this.net.edges; this.lamps = this.net.lamps; }
+  roadAt(x, y) { return this.net.roadAt(x, y); } // road class code under a point (0 none, 2 highway/elevated, 3 dirt)
+  walkAt(x, y) { return !!(this.net.flags(x, y) & F.WALK); }
+  deckAt(x, y, h = 0) { const i = this.net.cell(x, y); if (i < 0) return false; return h > 0.5 ? !!(this.net.rf[i] & F.ELEV) : this.net.rg[i] > 0; } // a drivable surface at this level
+  onBridge(x, y) { return this.deckAt(x, y, 0); }
+  zAt(x, y) { return this.net.zAt(x, y); }
+  curb(x, y, R) { return this.net.curb(x, y, R); }
+  lampsNear(x, y, R) { return this.net.lampsNear(x, y, R); }
   // ---------- buildings ----------
   addCol(rc, ref) { const i0 = clamp(Math.floor(rc.x / L), 0, NL - 1), i1 = clamp(Math.floor((rc.x + rc.w) / L), 0, NL - 1), j0 = clamp(Math.floor(rc.y / L), 0, NL - 1), j1 = clamp(Math.floor((rc.y + rc.h) / L), 0, NL - 1); rc.ref = ref; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.cols[j * NL + i].push(rc); }
   addBuilding(b) {
@@ -116,34 +98,52 @@ export class World {
     if (s === 'E') { walls.push({ x: x + w - t, y, w: t, h: h / 2 - g }, { x: x + w - t, y: y + h / 2 + g, w: t, h: h / 2 - g }); } else walls.push({ x: x + w - t, y, w: t, h });
     for (const wl of walls) this.addCol(wl, b); return b;
   }
-  doorFor(b, i, j) { // face the nearest road
-    const sides = []; if (this.hasH(i, j + 1)) sides.push('S'); if (this.hasH(i, j)) sides.push('N'); if (this.hasV(i, j)) sides.push('W'); if (this.hasV(i + 1, j)) sides.push('E');
-    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, bx = i * L, by = j * L; let best = 'S', bd = 1e9;
-    for (const s of sides) { const d = s === 'S' ? by + L - (b.y + b.h) : s === 'N' ? b.y - by : s === 'W' ? b.x - bx : bx + L - (b.x + b.w); if (d < bd) { bd = d; best = s; } }
+  doorFor(b) { // door on the street-facing side (b.front), 22 px outside the wall
+    const best = b.front || 'S', cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const p = best === 'S' ? [cx, b.y + b.h + 22] : best === 'N' ? [cx, b.y - 22] : best === 'W' ? [b.x - 22, cy] : [b.x + b.w + 22, cy];
-    return { side: best, x: p[0], y: p[1], ix: best === 'S' ? cx : best === 'N' ? cx : best === 'W' ? b.x + 40 : b.x + b.w - 40, iy: best === 'S' ? b.y + b.h - 40 : best === 'N' ? b.y + 40 : cy };
+    return { side: best, x: p[0], y: p[1], ix: best === 'S' || best === 'N' ? cx : best === 'W' ? b.x + 40 : b.x + b.w - 40, iy: best === 'S' ? b.y + b.h - 40 : best === 'N' ? b.y + 40 : cy };
   }
+  // buildings line the streets: walk every street, place lots on both sides behind the sidewalk (frontage), never on roads/sidewalks/water
   genBuildings() {
     const PAL = { down: [0x8fa3b8, 0x6d7c99, 0xb7a58c, 0x9aa7a0, 0x7f8fb0, 0xc0b5a5], sub: [0xe8b4a0, 0xf0d29a, 0xa9cfe0, 0xc7e0a0, 0xf2a9b8, 0xe6e0d0], beach: [0xff9ec4, 0x8ff0e8, 0xfff0a8, 0xb9a8ff, 0xffc89a, 0xffffff], docks: [0x8a6f5a, 0x6f8a8a, 0xa0503c, 0x4f6f9a, 0x9a8a5a], desert: [0xd8d0c0, 0xc9b79a, 0xa8b0b8], base: [0x6f7a55, 0x80886a], farm: [0xa0402c, 0xd8c8a0], swamp: [0x7a5f44, 0x8a7a5a], keys: [0xfff0d0, 0x9fe8ff, 0xffc0c0, 0xc0ffc0], air: [0xb0b8c0, 0x909aa8] };
-    for (let j = 0; j < NL; j++) for (let i = 0; i < NL; i++) {
-      const roads = (this.hasH(i, j) ? 1 : 0) + (this.hasH(i, j + 1) ? 1 : 0) + (this.hasV(i, j) ? 1 : 0) + (this.hasV(i + 1, j) ? 1 : 0);
-      const cx = i * L + 256, cy = j * L + 256, d = this.district(cx, cy); if (!d || !roads) continue;
-      let ok = true; for (const [ox, oy] of [[-140, -140], [140, -140], [-140, 140], [140, 140], [0, 0]]) if (isWaterT(this.ter_(cx + ox, cy + oy))) ok = false; if (!ok) continue;
-      if (d.id === 'air' && j >= 4 && j <= 5) continue;
-      const r = rng(i * 7919 + j * 104729 + 3), id = d.id, pal = PAL[id] || [0xcccccc], x0 = i * L + 84, y0 = j * L + 84, S = 344;
-      const blk = { i, j, id, lots: [] }; this.blocks[j * NL + i] = blk;
-      const mk = (x, y, w, h, kind, ht) => { const b = { x, y, w, h, kind, ht, col: pal[Math.floor(r() * pal.length)], seed: r(), blk }; blk.lots.push(b); return b; };
-      if (id === 'down') { if (r() < 0.12) { blk.park = true; continue; } const n = r(); if (n < 0.3) mk(x0, y0, S, S, 'tower', 0.8 + r() * 0.6); else if (n < 0.65) { mk(x0, y0, S, 160, 'office', 0.5 + r() * 0.4); mk(x0, y0 + 184, S, 160, 'office', 0.4 + r() * 0.4); } else { for (const [a, b2] of [[0, 0], [1, 0], [0, 1], [1, 1]]) mk(x0 + a * 180, y0 + b2 * 180, 164, 164, 'shop', 0.3 + r() * 0.4); } }
-      else if (id === 'sub' || id === 'keys') { for (const [a, b2] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { if (r() < 0.15) continue; const w = 110 + r() * 30, h = 96 + r() * 26; const b = mk(x0 + a * 186 + 20 + r() * 10, y0 + b2 * 186 + 20 + r() * 10, w, h, 'house', 0.25); b.pool = r() < 0.35; } }
-      else if (id === 'beach') { if (r() < 0.5) mk(x0 + 10, y0 + 10, S - 20, S - 20, 'hotel', 0.7 + r() * 0.6); else { mk(x0, y0, S, 160, 'shop', 0.35); mk(x0, y0 + 184, S, 160, 'shop', 0.35); } }
-      else if (id === 'docks') { if (r() < 0.55) mk(x0, y0 + 20, S, S - 60, 'warehouse', 0.45); else { blk.containers = true; mk(x0 + 10, y0 + 10, 160, 140, 'warehouse', 0.4); } }
-      else if (id === 'desert') { const n = 2 + (r() * 4 | 0); for (let k = 0; k < n; k++) mk(x0 + r() * (S - 130), y0 + (k / n) * (S - 50), 120, 44, 'trailer', 0.15); }
-      else if (id === 'base') { mk(x0 + 30, y0 + 40, S - 60, 180, 'hangar', 0.5); }
-      else if (id === 'farm') { if (r() < 0.5) mk(x0 + 60, y0 + 80, 170, 120, 'barn', 0.35); }
-      else if (id === 'swamp') { if (r() < 0.55) mk(x0 + 80 + r() * 80, y0 + 80 + r() * 80, 120, 100, 'shack', 0.2); }
-      else if (id === 'air') { if (j < 4) mk(x0 + 20, y0 + 40, S - 40, 220, 'hangar', 0.5); }
-      else if (id === 'farm') { }
-    }
+    const net = this.net, occ = this.occ = new Uint8Array(GN * GN), r = rng(this.seed + 17), U = (a, b) => a + r() * (b - a);
+    for (let k = 0; k < NL * NL; k++) { this.blocks[k] = { i: k % NL, j: (k / NL) | 0, id: null, lots: [] }; this.bidx[k] = []; }
+    const LMK = [[84, 384], [30, 58], [290, 14], [40, 262], [206, 362]];
+    const free = (x, y, w, h, pad = 10) => { if (x < 80 || y < 80 || x + w > WORLD - 80 || y + h > WORLD - 80) return false;
+      for (let cy = Math.floor((y - pad) / GS); cy <= Math.floor((y + h + pad) / GS); cy++) for (let cx = Math.floor((x - pad) / GS); cx <= Math.floor((x + w + pad) / GS); cx++) { const i = cy * GN + cx; if (net.rg[i] || (net.rf[i] & (F.WALK | F.ELEV)) || occ[i]) return false; }
+      for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y + h / 2], [x + w / 2, y], [x + w / 2, y + h]]) if (isWaterT(this.ter_(px, py))) return false;
+      if (net.excluded(x + w / 2, y + h / 2)) return false; for (const lm of LMK) if ((lm[0] * T - x - w / 2) ** 2 + (lm[1] * T - y - h / 2) ** 2 < 300 * 300) return false; return true; };
+    const claim = (x, y, w, h) => { for (let cy = Math.floor((y - 6) / GS); cy <= Math.floor((y + h + 6) / GS); cy++) for (let cx = Math.floor((x - 6) / GS); cx <= Math.floor((x + w + 6) / GS); cx++) occ[cy * GN + cx] = 1; };
+    const bucket = (x, y) => this.blocks[clamp(Math.floor(y / L), 0, NL - 1) * NL + clamp(Math.floor(x / L), 0, NL - 1)];
+    const place = (b, did) => { claim(b.x, b.y, b.w, b.h); const blk = bucket(b.x + b.w / 2, b.y + b.h / 2); blk.id = blk.id || did; b.blk = blk; b.did = did; b.col = (PAL[did] || [0xcccccc])[(r() * (PAL[did] || [0]).length) | 0]; b.seed = r(); blk.lots.push(b);
+      for (let j = Math.floor(b.y / L); j <= Math.floor((b.y + b.h) / L); j++) for (let i = Math.floor(b.x / L); i <= Math.floor((b.x + b.w) / L); i++) if (i >= 0 && j >= 0 && i < NL && j < NL) this.bidx[j * NL + i].push(b); return b; };
+    // what gets built along which street, per district: [kind, frontage, depth, setback, gap, chance, height]
+    const prog = (id, cls) => {
+      const major = cls === 'art' || cls === 'col';
+      if (id === 'down') return major ? (r() < 0.42 ? ['tower', U(230, 320), U(230, 300), 8, 16, 1, U(0.8, 1.4)] : ['office', U(200, 280), U(150, 210), 8, 16, 1, U(0.45, 0.85)]) : cls === 'alley' ? null : ['shop', U(140, 180), U(120, 150), 8, 14, 0.9, U(0.3, 0.6)];
+      if (id === 'beach') return major ? (r() < 0.55 ? ['hotel', U(240, 320), U(200, 280), 14, 22, 0.95, U(0.7, 1.3)] : ['shop', U(150, 190), U(130, 160), 10, 18, 0.9, 0.35]) : ['house', U(112, 136), U(96, 118), 28, 30, 0.85, 0.25];
+      if (id === 'sub' || id === 'keys') return cls === 'art' ? ['shop', U(170, 210), U(130, 150), 18, 26, 0.7, 0.3] : cls === 'dirt' ? null : ['house', U(112, 140), U(96, 122), 34, 34, 0.9, 0.25];
+      if (id === 'docks') return cls === 'dirt' ? null : ['warehouse', U(260, 360), U(200, 280), 20, 44, 0.8, 0.45];
+      if (id === 'desert') return ['trailer', 120, 44, U(36, 60), U(50, 90), 0.55, 0.15];
+      if (id === 'base') return ['hangar', U(260, 320), 180, 40, 90, 0.7, 0.5];
+      if (id === 'air') return ['hangar', U(240, 300), 200, 40, 120, 0.45, 0.5];
+      if (id === 'farm') return ['barn', 170, 120, 70, 420, 0.35, 0.35];
+      if (id === 'swamp') return ['shack', 120, 100, 50, 320, 0.35, 0.2];
+      return null;
+    };
+    for (const e of this.edges) { if (e.dead || e.cls === 'hw' || e.cls === 'ramp') continue; const c = CLS[e.cls], cum = net.cum(e); let a = 40, k = 0;
+      while (a < e.len - 40) { while (k < cum.length - 2 && cum[k + 1] < a) k++; const t = (a - cum[k]) / ((cum[k + 1] - cum[k]) || 1), p0 = e.pts[k], p1 = e.pts[k + 1], px = p0[0] + (p1[0] - p0[0]) * t, py = p0[1] + (p1[1] - p0[1]) * t;
+        let tx = p1[0] - p0[0], ty = p1[1] - p0[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl; const d = this.district(px, py), pg = d && prog(d.id, e.cls); if (!pg) { a += 180; continue; }
+        const [kind, fw, dp, sb, gap, chance, ht] = pg, horiz = Math.abs(tx) >= Math.abs(ty);
+        for (const side of [1, -1]) { if (r() > chance) continue; const nx = -ty * side, ny = tx * side;
+          for (const depth of [dp, dp * 0.75, dp * 0.55]) { if (depth < 40) break; const off = c.half + c.walk + sb + depth / 2, cx = px + nx * off, cy = py + ny * off, w = horiz ? fw : depth, h = horiz ? depth : fw, x = cx - w / 2, y = cy - h / 2;
+            if (!free(x, y, w, h)) continue; const front = horiz ? (ny > 0 ? 'N' : 'S') : (nx > 0 ? 'W' : 'E');
+            const b = place({ x, y, w, h, kind, ht, front }, d.id); if (kind === 'house') b.pool = r() < 0.35; break; } }
+        a += fw + gap; } }
+    // container yards on open dock land
+    const CC = [0xd9573f, 0x3f7fd9, 0x3fae6a, 0xe0b03a, 0x8a4fc0]; let yards = 0;
+    for (let y = 200 * T; y < 300 * T && yards < 40; y += 160) for (let x = 152 * T; x < 304 * T && yards < 40; x += 200) { const d = this.district(x + 170, y + 95); if (!d || d.id !== 'docks' || !free(x, y, 340, 190, 24)) continue; yards++; claim(x, y, 340, 190); const blk = bucket(x + 170, y + 95); blk.id = blk.id || 'docks'; blk.cont = blk.cont || [];
+      for (let yy = y + 10; yy < y + 190 - 32; yy += 42) for (let xx = x + 10; xx < x + 340 - 100; xx += 110) { if (r() < 0.22) continue; const c = { x: xx, y: yy, w: 100, h: 32, col: CC[(r() * 5) | 0] }; blk.cont.push(c); this.addCol({ x: xx, y: yy, w: 100, h: 32 }, null); } }
   }
   genLandmarks() {
     const SPEC = [
@@ -156,23 +156,19 @@ export class World {
       ['prof', "Prof. Skyward's Trailer", ['desert']], ['hunter', "Darlene's Blind", ['swamp']], ['fixer', 'Clipboard Consulting', ['down']], ['diner', 'Early Bird Diner', ['sub', 'keys', 'desert']], ['mansion', 'Condoway Estate', ['keys']],
     ];
     const byD = {}; for (const b of this.buildings) { } const lots = {};
-    for (const blk of this.blocks) if (blk) for (const b of blk.lots) (lots[blk.id] = lots[blk.id] || []).push(b);
+    for (const blk of this.blocks) if (blk) for (const b of blk.lots) (lots[b.did] = lots[b.did] || []).push(b);
     const r = rng(this.seed + 99); for (const k in lots) lots[k].sort(() => r() - 0.5);
     const used = new Set();
     for (const [type, name, ds] of SPEC) for (const did of ds) {
       const arr = lots[did] || []; const b = arr.find(b => !used.has(b) && b.w >= 110 && b.h >= 90) || arr.find(b => !used.has(b)); if (!b) continue;
       if (b.h < 90) { b.h = 96; b.y -= 26; } used.add(b);
-      b.enter = { type, name }; b.door = this.doorFor(b, b.blk.i, b.blk.j); this.pois.push({ type, name, x: b.door.x, y: b.door.y, b });
+      b.enter = { type, name }; b.door = this.doorFor(b); this.pois.push({ type, name, x: b.door.x, y: b.door.y, b });
     }
     const IN = ['house', 'house', 'diner', 'bar', 'shop'];
     for (const blk of this.blocks) if (blk) for (const b of blk.lots) {
-      if (!b.enter && b.w >= 110 && b.h >= 90 && b.seed < 0.45 && b.kind !== 'tower') { const ty = b.kind === 'house' || b.kind === 'trailer' || b.kind === 'shack' ? 'house' : b.kind === 'warehouse' || b.kind === 'hangar' || b.kind === 'barn' ? 'warehouse' : IN[(b.seed * 100 | 0) % IN.length]; b.enter = { type: ty, name: ty === 'house' ? 'Residence' : ty === 'warehouse' ? 'Warehouse' : ty === 'diner' ? 'Diner' : ty === 'bar' ? 'Dive Bar' : 'Corner Shop' }; b.door = this.doorFor(b, blk.i, blk.j); }
+      if (!b.enter && b.w >= 110 && b.h >= 90 && b.seed < 0.45 && b.kind !== 'tower') { const ty = b.kind === 'house' || b.kind === 'trailer' || b.kind === 'shack' ? 'house' : b.kind === 'warehouse' || b.kind === 'hangar' || b.kind === 'barn' ? 'warehouse' : IN[(b.seed * 100 | 0) % IN.length]; b.enter = { type: ty, name: ty === 'house' ? 'Residence' : ty === 'warehouse' ? 'Warehouse' : ty === 'diner' ? 'Diner' : ty === 'bar' ? 'Dive Bar' : 'Corner Shop' }; b.door = this.doorFor(b); }
       this.addBuilding(b);
     }
-    // shipping containers: solid, stored on the block so render + collision agree
-    const CC = [0xd9573f, 0x3f7fd9, 0x3fae6a, 0xe0b03a, 0x8a4fc0];
-    for (const blk of this.blocks) if (blk && blk.containers) { const r = rng(blk.i * 131 + blk.j * 71), x0 = blk.i * L + 84, y0 = blk.j * L + 84; blk.cont = [];
-      for (let y = y0 + 170; y < y0 + 344 - 40; y += 40) for (let x = x0 + 10; x < x0 + 344 - 100; x += 110) { if (r() < 0.25) continue; const c = { x, y, w: 100, h: 32, col: CC[(r() * 5) | 0] }; blk.cont.push(c); this.addCol({ x, y, w: 100, h: 32 }, null); } }
     const lm = (id, name, tx, ty, extra) => { const o = Object.assign({ id, name, x: tx * T, y: ty * T }, extra); this.landmarks.push(o); return o; };
     lm('lighthouse', 'Last Call Lighthouse', 84, 384); lm('ufo', 'Crash Site 51-ish', 30, 58); lm('bunker', 'Bunker Pudding-7', 290, 14); lm('wreck', 'Sunken Shrimp Boat', 270, 340); lm('trench', 'The Deep Regret', 372, 360); lm('bigfoot', 'Squatch Hollow', 40, 262); lm('runway', 'Runway 4-Lyfe', 162, 38);
     lm('secret', 'Hidden Room', 206, 362);
@@ -188,15 +184,7 @@ export class World {
     }
     out.x = x; out.y = y; return hit;
   }
-  buildingAt(x, y) { const ci = Math.floor(x / L), cj = Math.floor(y / L); const blk = this.blocks[cj * NL + ci]; if (!blk) return null; for (const b of blk.lots) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b; return null; }
-  nearestNode(x, y) { let bi = Math.round(x / L), bj = Math.round(y / L), best = null, bd = 1e18; for (let j = bj - 3; j <= bj + 3; j++) for (let i = bi - 3; i <= bi + 3; i++) { if (i < 0 || j < 0 || i > NL || j > NL || !this.deg(i, j)) continue; const d = (i * L - x) ** 2 + (j * L - y) ** 2; if (d < bd) { bd = d; best = [i, j]; } } return best; }
-  route(ax, ay, bx, by) { // A* on lattice; returns array of [x,y]
-    const s = this.nearestNode(ax, ay), g = this.nearestNode(bx, by); if (!s || !g) return null;
-    const N = NN * NN, gs = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), open = [s[1] * NN + s[0]], closed = new Uint8Array(N); gs[open[0]] = 0; const goal = g[1] * NN + g[0]; const nb = [];
-    const h = k => (Math.abs(k % NN - g[0]) + Math.abs(((k / NN) | 0) - g[1])) * L;
-    while (open.length) { let bi = 0, bf = 1e18; for (let q = 0; q < open.length; q++) { const f = gs[open[q]] + h(open[q]); if (f < bf) { bf = f; bi = q; } } const k = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (k === goal) break; if (closed[k]) continue; closed[k] = 1;
-      this.nbrs(k % NN, (k / NN) | 0, nb); for (let q = 0; q < nb.length; q += 2) { const n = nb[q + 1] * NN + nb[q]; const cost = gs[k] + L; if (cost < gs[n]) { gs[n] = cost; from[n] = k; open.push(n); } } }
-    if (from[goal] < 0 && goal !== open[0]) { if (s[0] !== g[0] || s[1] !== g[1]) return null; }
-    const path = [[bx, by]]; let k = goal; while (k >= 0) { path.push([(k % NN) * L, ((k / NN) | 0) * L]); k = from[k]; } path.reverse(); return path;
-  }
+  buildingAt(x, y) { const ci = Math.floor(x / L), cj = Math.floor(y / L); if (ci < 0 || cj < 0 || ci >= NL || cj >= NL) return null; for (const b of this.bidx[cj * NL + ci]) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b; return null; }
+  nearestNode(x, y) { return this.net.nearestNode(x, y, n => !n.hw); } // street node {id,x,y,e,deg}
+  route(ax, ay, bx, by) { return this.net.route(ax, ay, bx, by); } // dense polyline following the roads (GPS, police)
 }

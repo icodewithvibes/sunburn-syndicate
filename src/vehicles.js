@@ -32,7 +32,7 @@ export function stepVehicle(v, inp, dt, w, env) {
   const P = v.P; if (v.hp <= 0) { inp = NO; }
   if (P.air === 'heli') return stepHeli(v, inp, dt, w);
   const fx = Math.cos(v.a), fy = Math.sin(v.a); let vf = v.vx * fx + v.vy * fy, vl = -v.vx * fy + v.vy * fx;
-  const t = w.ter_(v.x, v.y), onRoad = w.roadAt(v.x, v.y) > 0, wet = isWaterT(t) && !(onRoad && w.onBridge(v.x, v.y));
+  const t = w.ter_(v.x, v.y), onRoad = w.roadAt(v.x, v.y) > 0, wet = isWaterT(t) && (P.water || !w.deckAt(v.x, v.y, v.h || 0));
   let grip = 1, top = 1;
   if (P.water) { if (wet) { grip = 1; top = 1; v.bob = (v.bob || 0) + dt * (2 + Math.abs(vf) / 200); } else { grip = 3; top = 0.08; } }
   else if (P.air === 'plane' && v.alt > 0) { grip = 2; top = 1; }
@@ -53,7 +53,8 @@ export function stepVehicle(v, inp, dt, w, env) {
       if (v.alt <= 0) { v.alt = 0; const ok = (t === TER.RUNWAY || onRoad || t === TER.CONC) && vf < P.takeoff * 1.25; if (!ok) { v.hp = 0; env.crash && env.crash(v); } } }
   }
   v.vx = fx * vf - fy * vl; v.vy = fy * vf + fx * vl; v.x += v.vx * dt; v.y += v.vy * dt; v.speed = vf; v.rpm = clamp(Math.abs(vf) / max, 0, 1);
-  if (!P.air || v.alt < 0.05) collideWorld(v, w, env);
+  if (!P.air && !P.water) { const z = w.zAt(v.x, v.y) / 255, h = v.h || 0; if (Math.abs(z - h) < 0.3) v.h = z; else if (z < h) { v.h = Math.max(z, h - dt * 2.2); if (v.h <= z + 0.01 && h - z > 0.4) { v.hp -= 8; env.impact && env.impact(v, 300, v.x, v.y); } } } // elevated highways: follow ramps up, pass under overpasses, fall off edges
+  if ((!P.air || v.alt < 0.05) && (v.h || 0) < 0.3) collideWorld(v, w, env);
   v.x = clamp(v.x, 40, w.size - 40); v.y = clamp(v.y, 40, w.size - 40);
 }
 const NO = { thr: 0, brk: 0, steer: 0, hb: 1, boost: 0, up: 0, down: 0 };
@@ -71,7 +72,7 @@ export function collideWorld(v, w, env) {
   if (imp > 140) { v.hp -= (imp - 140) * 0.07 / P.mass; env.impact && env.impact(v, imp, v.x, v.y); }
 }
 export function collideVehicles(a, b, env) {
-  if ((a.alt > 0.05) !== (b.alt > 0.05)) return; if (a.alt > 0.05) return;
+  if ((a.alt > 0.05) !== (b.alt > 0.05)) return; if (a.alt > 0.05) return; if (Math.abs((a.h || 0) - (b.h || 0)) > 0.3) return;
   const ra = (a.P.len + a.P.wid) * 0.27, rb = (b.P.len + b.P.wid) * 0.27, dx = b.x - a.x, dy = b.y - a.y, dd = dx * dx + dy * dy, R = ra + rb; if (dd >= R * R || dd < 1) return;
   const d = Math.sqrt(dd), nx = dx / d, ny = dy / d, pen = R - d, ma = a.P.mass, mb = b.P.mass, tm = ma + mb; a.x -= nx * pen * mb / tm; a.y -= ny * pen * mb / tm; b.x += nx * pen * ma / tm; b.y += ny * pen * ma / tm;
   const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; if (rv > 0) return; const j = -(1.3) * rv / (1 / ma + 1 / mb); a.vx -= j * nx / ma; a.vy -= j * ny / ma; b.vx += j * nx / mb; b.vy += j * ny / mb;
