@@ -1,0 +1,37 @@
+# Publishes the game to GitHub Pages. The Mixamo characters live in the PRIVATE repo
+# icodewithvibes/sunburn-syndicate-assets (their licence allows them inside the published game, not as files in a
+# public repo), so they're copied in here at deploy time with a read-only deploy key and never committed.
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the characters from the private assets repo
+        uses: actions/checkout@v4
+        with:
+          repository: icodewithvibes/sunburn-syndicate-assets
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          path: assets/people
+      - name: Drop git metadata and repo-only files from the site
+        run: rm -rf assets/people/.git assets/people/README.md .github tests/shots
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4
