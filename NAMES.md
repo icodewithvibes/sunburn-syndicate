@@ -1,0 +1,72 @@
+# Names bible
+Every name in this world. Made by the naming agent (name_things); reuse these, don't invent ad hoc.
+
+## For a satirical sunny Florida-style 2D open-world crime game for two co-op outla (2026-12-02)
+- **Sunburn Syndicate**: Game title; two outlaws, one shared crime crew, and nobody in this state wears enough SPF.
+- **Gatoria**: The state; a gator-shaped peninsula whose name sounds like a sports drink sold at a crime scene.
+- **Lido Lux**: Neon beach city on a barrier island; pastel towers, glowing piers and money that rinses off as easily as sand.
+- **Concrete Grove**: Downtown; the developer cut down the orange groves and kept the name for the brochure.
+- **Cul-de-Sac Shores**: Suburbs; there is no shore here, just HOA fines and lawn flamingos.
+- **Rustwater Port**: Docks; the containers are falling apart and the cargo manifests are pure fiction.
+- **The Soggy Bottoms**: Swamp and everglades; airboats, moonshine and things that blink back at you.
+- **The Hangover Keys**: Island chain joined by long bridges; every key is named for how you felt the morning after.
+- **Lot Rent Mesa**: Desert trailer town; a scrub-dune "mesa" where everyone is three months behind on rent.
+- **Puddlejump Field**: Airfield; crop dusters, banner planes and pilots whose cargo goes off the books.
+- **Fort Overbudget**: Military base; it has run on cost overruns and classified pudding since 1962.
+- **Orangegrief Acres**: Farmland; citrus blight, gator fences and farmers selling out to condo developers.
+- **Pops Crankbait**: Mentor; a retired getaway driver who runs a bait shop and is still the fastest reel in Gatoria.
+- **Thorne Condoway**: Villain billionaire developer; he puts a condo on every swamp and sinkhole he can find.
+- **Det. Rusty Palmgrease**: Crooked detective; his badge is rusty and his palm is always open.
+- **Benny "Two Wrenches" Lugo**: Chop-shop owner; one wrench takes cars apart and the other is for "negotiations."
+- **Velvet Seraphine**: Nightclub info broker; she speaks softly from the VIP booth and sells every secret to the highest bidder.
+- **Prof. Hollis Skyward**: UFO conspiracy professor in Lot Rent Mesa; he got tenure, then got abducted, maybe.
+- **Darlene Thicket**: Swamp bigfoot hunter; she has a night-vision camcorder, 40 blurry tapes and no doubts.
+- **Nadia "Clipboard" Vance**: The crew's fixer; every heist gets a checklist and every co-op argument gets a spreadsheet.
+- **HurriKicks**: Sneaker brand; storm-gray high-tops "rated Category 5 comfort."
+- **Gatorhide**: Faux-reptile boots and jackets; tacky, scaly and proud of it.
+- **Early Bird Couture**: Retiree luxury wear; velour tracksuits and dinner-at-4 pastels.
+- **Saltcrust**: Surf brand; pre-faded tees that look like they've spent a decade on a dock.
+- **Pastel Felony**: Club streetwear; neon pink and teal cut for running from the cops.
+- **Flipflop Fury**: Sandal brand; tactical flip-flops with an ankle strap "for getaways."
+- **Condo Couture**: Real-estate-agent chic; boxy blazers, bleached teeth and a lanyard included.
+- **Mosquito Coast Co.**: Outdoor wear; bug-net hoodies and camo for swamp people.
+- **Gator Rock 97 WGTR**: Radio station; classic and southern rock for boat-ramp brawls.
+- **Hurricane Hits 104**: Radio station; pop hits cut in on by panicked weather alerts.
+- **Pastel Bass FM**: Radio station; synthwave and club bass broadcast live from Lido Lux.
+- **Shuffleboard Soul 88**: Radio station; oldies, soul and listener calls about lost dentures.
+- **WTRUTH Talk 1310**: Radio station; conspiracy talk co-hosted by Prof. Skyward.
+- **Sweatr**: Social media app; humid hot takes, with the most-shared posts labeled "trending heat index."
+- **Quicksand Savings & Loan**: Bank; deposits go in and nothing ever comes back out.
+- **Stop-N-Sweat**: Convenience store chain; broken AC, chilled jerky and lottery tickets.
+- **Gatorbite Burgers**: Burger chain; a chomping-gator mascot and a "Swamp Stack" with mystery sauce.
+- **Humid Bean**: Coffee chain; iced lattes that are mostly condensation.
+- **Wetboxx**: Delivery company; parcels arrive slightly damp, and nobody asks why.
+- **SwampCab**: Taxi company; green cabs whose drivers won't stop talking about the "shortcut through the Bottoms."
+- **Palmetti**: Car brand; flashy Italian-style convertibles for beach show-offs.
+- **Leisuro**: Car brand; giant retiree sedans with a turn signal that never turns off.
+- **Bogwagon**: Car brand; lifted swamp trucks with snorkels and gun racks.
+- **Sunvex**: Car brand; minivans for suburban moms in Cul-de-Sac Shores.
+- **Hurrikane Motors**: Car brand; muscle cars that are loud, fast and uninsurable.
+- **Pelican Auto**: Car brand; cheap compacts with big trunks that hold more than you'd think.
+- **GBPD (Gatoria Bureau of Pinching & Detaining)**: Police department; underpaid, over-tanned and very trigger-happy with the siren.
+- **Chapter 1: Low Tide**: The duo starts broke at Pops's bait shop and pulls small jobs.
+- **Chapter 2: Storm Surge**: The crew grows, the heat rises and Condoway notices them.
+- **Chapter 3: Landfall**: Everything hits at once and loyalties get tested.
+- **The Sinkhole Score**: Final heist; during a hurricane, the outlaws tunnel up from under Condoway's tower and the ground swallows his fortune.
+
+## Vehicle model names (brand + model, use existing car brands Palmetti, Leisuro, B (2026-12-02)
+- **sedan: Leisuro Blinkmaster**: Leisuro's huge retiree sedan; its turn signal has been blinking since the day it left the lot, and nobody's going to tell it to stop.
+- **convertible sports car: Palmetti Tanlinea**: Italian-ish open-top for Lido Lux show-offs; sold with a free sunburn shaped like the seatbelt.
+- **muscle car: Hurrikane Motors Eyewall**: Loud V8 named after the worst part of the storm; it's dead calm inside and wrecks everything around it.
+- **lifted swamp pickup: Bogwagon Hushpuppy**: Snorkeled, gun-racked monster truck named after a cute fried snack, and it's the least quiet thing in the Soggy Bottoms.
+- **minivan: Sunvex HOAsis**: Cul-de-Sac Shores mom-van; it seats seven and comes pre-approved by the homeowners' association in three beige shades.
+- **police cruiser: Leisuro Sirenade**: GBPD's patrol car is a reinforced Leisuro, and the siren never stops singing either.
+- **taxi: Pelican Auto Shortcut**: SwampCab's fleet car; the brochure promises a faster way, and the meter disagrees.
+- **tow truck: Hookline Haulers Finders Keepers**: Tow and repo rig from a bait-and-tackle-sounding brand; it hooks your car like a catfish and the impound lot keeps it.
+- **sport motorcycle: Skidmark Moto Flatline**: Crotch rocket from a brand named for what it leaves on the asphalt; built for flat Gatoria roads, and it might flatline the rider.
+- **speedboat: Salt Lick Marine Tax Shelter**: Cigarette-style boat for laundering money off Lido Lux; it has a hull, a hidden compartment and a write-off.
+- **jetski: Wakewasp Spring Break**: Buzzing, stinging personal watercraft; it's a rental, so it gets crashed every March.
+- **small prop plane: Crophopper Aero Manifesto**: Crop duster and banner plane out of Puddlejump Field; it has a paperwork-sounding name, and its cargo list is pure fiction.
+- **business jet: Offshore Aviation Loophole**: Condoway-tier private jet; it flies anywhere the IRS can't follow.
+- **helicopter: Hoverly Rotorcraft Gawker**: News and police chopper that hangs over every crime scene in Gatoria, filming you for Sweatr.
+- **swamp ATV: Muckrat Quads Squelchmaster**: Four-wheeler for the Bottoms, named for the sound its tires make and the mud that will never come out.

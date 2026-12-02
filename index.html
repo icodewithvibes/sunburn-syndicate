@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sunburn Syndicate</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head><body>
+<div id="game"></div>
+<div id="hud" class="hidden">
+  <div id="topright"><div id="clock">08:00</div><div id="cash">$0</div><div id="bank">Bank $0</div><div id="stars"></div><div id="weather"></div></div>
+  <div id="mmwrap"><canvas id="minimap" width="220" height="220"></canvas><div id="area"></div></div>
+  <div id="vehbox" class="hidden"><div id="vname"></div><div id="speed">0</div><div class="bar"><i id="hpbar"></i></div><div class="bar nos"><i id="nosbar"></i></div><div id="radio"></div></div>
+  <div id="mission" class="hidden"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="ring" class="hidden"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/></svg></div>
+  <div id="toast"></div>
+  <div id="chatlog"></div><input id="chatin" class="hidden" maxlength="120" placeholder="Say something… (Enter)">
+  <div id="netbadge"></div><div id="fps" class="hidden"></div>
+  <div id="help">WASD move · F enter/exit · Space handbrake · Shift boost/sprint · C crouch · E use · G drop stash · V camera · R radio · P phone · M map · Enter chat</div>
+</div>
+<div id="dialog" class="hidden"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlgopts"></div></div>
+<div id="phone" class="hidden"><div class="notch"></div><div id="phonebar"><span id="pclock"></span><span>Gatoria Mobile ▮▮▮</span></div><div id="phonebody"></div><button id="phonehome">●</button></div>
+<div id="bigmap" class="hidden"><canvas id="bigmapc"></canvas><div id="bigmaphelp">Click: set GPS waypoint · Right-click: clear · M/Esc: close</div></div>
+<div id="menu" class="screen">
+  <div class="logo"><span>SUNBURN</span><b>SYNDICATE</b></div><div class="tag">Two outlaws. One sunburnt state. Zero SPF.</div><div class="credits" style="position:fixed;bottom:10px;left:0;right:0;text-align:center;font-size:12px;opacity:.7">Credits: first-person grass &amp; painted foliage adapted from <i>Small Magic</i> by Patch (MIT) &middot; three.js (MIT) &middot; Phaser (MIT) &middot; PeerJS (MIT)</div>
+  <div class="row"><button id="bSolo" class="big">Play Solo</button><button id="bHost" class="big">Host Co-op</button></div>
+  <div class="row"><input id="joinCode" maxlength="4" placeholder="CODE"><button id="bJoin" class="big">Join</button></div>
+  <div class="row"><button id="bChar">Edit Character</button><button id="bNew">New Game</button></div>
+  <div id="menuMsg"></div>
+</div>
+<div id="creator" class="screen hidden">
+  <h1>WHO ARE YOU, OUTLAW?</h1>
+  <div class="crow"><div id="cprev"><canvas id="cprevc" width="256" height="256"></canvas><div class="row"><button id="cRotL">⟲</button><button id="cRotR">⟳</button></div></div>
+  <div id="copts"></div></div>
+  <div class="row"><button id="cRand">🎲 Randomize</button><button id="cDone" class="big">Let's Go</button></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body></html>
