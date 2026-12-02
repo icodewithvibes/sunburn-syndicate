@@ -5,7 +5,7 @@
 import { L, NL, TW, WORLD } from './util.js';
 import { CH, drawChunk, setPropFor } from './render.js';
 import { propFor, skyCols } from './views.js';
-import { kindTexture, createGrass, dabMaterial, buildDabs } from './paintfx.js';
+import { createAir, shadowed, createSky, createWater, kindTexture, createGrass, dabMaterial, buildDabs, buildingMaterial, buildBuildings, setAirFor } from './paintfx.js';
 setPropFor(propFor);
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js';
 const TS = 160, R_CH = 2, FAR = 2700;
@@ -18,11 +18,12 @@ export class FP3D {
     const cv = this.cv = document.createElement('canvas'); cv.id = 'fp3d'; cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s ease;pointer-events:none;z-index:1'; document.body.insertBefore(cv, document.getElementById('viewov'));
     const r = this.r = new T3.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); r.setPixelRatio(Math.min(devicePixelRatio, 1.5)); r.setSize(innerWidth, innerHeight, false); r.outputColorSpace = T3.SRGBColorSpace;
     window.addEventListener('resize', () => { r.setSize(innerWidth, innerHeight, false); this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix(); });
-    const sc = this.scene = new T3.Scene(); this.cam = new T3.PerspectiveCamera(72, innerWidth / innerHeight, 2, FAR + 600); sc.fog = new T3.Fog(0xbfe2fa, 420, FAR);
+    const sc = this.scene = new T3.Scene(); this.cam = new T3.PerspectiveCamera(72, innerWidth / innerHeight, 2, FAR + 600); sc.fog = null; r.shadowMap.enabled = true; r.shadowMap.type = T3.PCFShadowMap; this.air = createAir(T3);
     // toon ramp (3 steps) shared by every material
     const ramp = new Uint8Array([150, 160, 195, 255, 192, 196, 214, 255, 228, 228, 232, 255, 255, 255, 255, 255]); this.grad = new T3.DataTexture(ramp, 4, 1, T3.RGBAFormat); // soft painterly 4-step ramp this.grad.minFilter = this.grad.magFilter = T3.NearestFilter; this.grad.needsUpdate = true;
-    this.sun = new T3.DirectionalLight(0xfff0d0, 2.2); this.sun.position.set(-0.5, 1, -0.35); sc.add(this.sun); this.hemi = new T3.HemisphereLight(0xcfeaff, 0x9a7a5a, 1.1); sc.add(this.hemi);
-    this.toon = (o) => new T3.MeshToonMaterial(Object.assign({ gradientMap: this.grad }, o));
+    // one white sun of intensity PI used only for shadows (Small Magic's shadowed()); the painting is done by the shared air
+    this.sun = new T3.DirectionalLight(0xffffff, Math.PI); this.sun.castShadow = true; const shc = this.sun.shadow.camera; shc.left = shc.bottom = -650; shc.right = shc.top = 650; shc.near = 10; shc.far = 4000; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; sc.add(this.sun, this.sun.target);
+    this.toon = (o) => shadowed(this.air, { base: o });
     // facade textures (Codex), roofs via vertex colours
     this.facMat = {}; const ld = new T3.TextureLoader();
     for (const k of ['office', 'hotel', 'shop', 'house', 'warehouse', 'trailer', 'barn']) { const t = ld.load('assets/facade/' + k + '.png'); t.wrapS = t.wrapT = T3.RepeatWrapping; t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4; this.facMat[k] = this.toon({ map: t, vertexColors: true }); }
@@ -31,16 +32,16 @@ export class FP3D {
     this.time = { value: 0 }; this.grassMat = this.toon({ vertexColors: true, side: T3.DoubleSide }); this.grassMat.onBeforeCompile = sh => { sh.uniforms.uT = this.time; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec4 ip = instanceMatrix * vec4(0.,0.,0.,1.); float sw = sin(uT*1.7 + ip.x*0.013 + ip.z*0.011) * 0.35 + sin(uT*3.1 + ip.x*0.05) * 0.1; transformed.x += sw * position.y * 0.35; transformed.z += sw * position.y * 0.18;'); };
     this.G_grass = grassClump(T3);
     // painterly grass tile round the eye + brush-dab foliage (adapted from Small Magic v2.2.1, MIT)
-    this.kind = kindTexture(T3, S.world); this.grass = createGrass(T3, this.kind, WORLD); sc.add(this.grass); this.dabMat = dabMaterial(T3); this.bob = 0; this.lx = 0; this.ly = 0; this.simT = 0;
+    this.kind = kindTexture(T3, S.world); this.grass = createGrass(T3, this.air, this.kind, WORLD); sc.add(this.grass); this.dabMat = dabMaterial(T3, this.air); this.bldMat = buildingMaterial(T3, this.air); this.bob = 0; this.lx = 0; this.ly = 0; this.simT = 0;
     this.ring = []; for (let k = 0; k < 8; k++) { const t = ld.load('assets/fp/' + ['skyline_city', 'skyline_beach', 'skyline_swamp', 'skyline_city'][k % 4] + '.png'); t.colorSpace = T3.SRGBColorSpace; const m = new T3.Mesh(new T3.PlaneGeometry(1900, 480), new T3.MeshBasicMaterial({ map: t, transparent: true, fog: false, opacity: 0.55, depthWrite: false, color: 0xb8d4f0 })); m.userData.a = k / 8 * Math.PI * 2; m.renderOrder = -5; sc.add(m); this.ring.push(m); }
     // sky dome (painted gradient) + clouds + sun
     this.skyU = { top: { value: new T3.Color() }, bot: { value: new T3.Color() } };
     const sky = new T3.Mesh(new T3.SphereGeometry(FAR + 300, 24, 12), new T3.ShaderMaterial({ uniforms: this.skyU, side: T3.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} ', fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying float h; void main(){ float t = smoothstep(-0.05, 0.55, h); gl_FragColor = vec4(mix(bot, top, t), 1.0);} ' }));
-    sky.renderOrder = -10; this.sky = sky; sc.add(sky);
-    this.clouds = []; for (let i = 0; i < 9; i++) { const sm = new T3.SpriteMaterial({ map: ld.load('assets/fp/cloud' + (i % 2 + 1) + '.png'), fog: false, transparent: true, depthWrite: false, opacity: 0.95 }); const s = new T3.Sprite(sm); s.userData = { a: i / 9 * Math.PI * 2 + Math.random() * 0.4, h: 900 + Math.random() * 500, d: FAR - 100, w: 700 + Math.random() * 500 }; s.scale.set(s.userData.w, s.userData.w * 0.45, 1); sc.add(s); this.clouds.push(s); }
+    this.sky = createSky(T3, this.air, FAR + 300); sc.add(this.sky);
+    this.clouds = []; for (let i = 0; i < 0; i++) { const sm = new T3.SpriteMaterial({ map: ld.load('assets/fp/cloud' + (i % 2 + 1) + '.png'), fog: false, transparent: true, depthWrite: false, opacity: 0.95 }); const s = new T3.Sprite(sm); s.userData = { a: i / 9 * Math.PI * 2 + Math.random() * 0.4, h: 900 + Math.random() * 500, d: FAR - 100, w: 700 + Math.random() * 500 }; s.scale.set(s.userData.w, s.userData.w * 0.45, 1); sc.add(s); this.clouds.push(s); }
     // water plane under the ground (ground chunks carry the shore tint + foam)
     const wt = new T3.CanvasTexture(S.textures.get('waterpat').getSourceImage()); wt.wrapS = wt.wrapT = T3.RepeatWrapping; wt.repeat.set(24, 24); wt.colorSpace = T3.SRGBColorSpace; this.waterTex = wt;
-    this.water = new T3.Mesh(new T3.PlaneGeometry(FAR * 3, FAR * 3), this.toon({ color: 0x5fc6f0, map: wt })); this.water.rotation.x = -Math.PI / 2; this.water.position.y = -3; sc.add(this.water);
+    this.water = createWater(T3, this.air, FAR * 3); this.water.position.y = -3; sc.add(this.water);
     // prop meshes (shared geometries; instanced per chunk)
     this.G = { trunk: new T3.CylinderGeometry(4, 6, 1, 6), frond: palmCrown(T3), ball: new T3.IcosahedronGeometry(1, 1), cone: new T3.ConeGeometry(1, 1, 7), pole: new T3.CylinderGeometry(2.5, 3, 1, 6), lampHead: new T3.BoxGeometry(18, 8, 10) };
     this.M = { trunk: this.toon({ color: 0x9a6a3a }), leaf: this.toon({ color: 0x3fae4a }), leaf2: this.toon({ color: 0x2f8f3a }), moss: this.toon({ color: 0x4f7a3a }), cactus: this.toon({ color: 0x4f9a4a }), pole: this.toon({ color: 0x2f8f7a }), lamp: new T3.MeshBasicMaterial({ color: 0xffe7a0 }), umb: this.toon({ color: 0xff4f7a }) };
@@ -58,7 +59,9 @@ export class FP3D {
       for (const b of blk.lots) { const H = b.kind === 'house' ? 150 : b.kind === 'trailer' ? 90 : b.kind === 'shack' ? 110 : 90 + b.ht * 520, fk = FAC[b.kind] || 'office', col = new T3.Color(b.col);
         boxSides(sides[fk] = sides[fk] || newArr(), b.x, b.y, b.x + b.w, b.y + b.h, H, col); boxTop(roof, b.x, b.y, b.x + b.w, b.y + b.h, H, col.clone().multiplyScalar(0.92)); boxTop(out, b.x - 1.5, b.y - 1.5, b.x + b.w + 1.5, b.y + b.h + 1.5, H - 3, null); }
       if (blk.cont) for (const k of blk.cont) { const col = new T3.Color(k.col); boxSides(sides.warehouse = sides.warehouse || newArr(), k.x, k.y, k.x + k.w, k.y + k.h, 70, col); boxTop(roof, k.x, k.y, k.x + k.w, k.y + k.h, 70, col); } }
-    for (const k in sides) grp.add(new T3.Mesh(toGeo(T3, sides[k]), this.facMat[k])); if (roof.p.length) grp.add(new T3.Mesh(toGeo(T3, roof), this.roofMat)); if (out.p.length) grp.add(new T3.Mesh(toGeo(T3, out), this.outMat));
+    gm.receiveShadow = true; const lots = [], conts = []; for (let j = Math.floor(oz / L); j < Math.floor((oz + CH) / L); j++) for (let i = Math.floor(ox / L); i < Math.floor((ox + CH) / L); i++) { const blk = w.blocks[j * NL + i]; if (!blk) continue;
+      for (const b of blk.lots) lots.push({ x: b.x, y: b.y, w: b.w, h: b.h, col: b.col, seed: b.seed || 0, fk: FAC[b.kind] || 'office', H: b.kind === 'house' ? 150 : b.kind === 'trailer' ? 90 : b.kind === 'shack' ? 110 : 90 + b.ht * 520 }); if (blk.cont) conts.push(...blk.cont); }
+    const bm = buildBuildings(T3, this.bldMat, lots, conts); if (bm) grp.add(bm);
     // props (instanced): palms, trees, cypress, cactus, umbrellas, lamps
     const P = { palm: [], tree: [], cypress: [], cactus: [], umbrella: [], lamp: [] };
     for (let ty = oz >> 6; ty < (oz + CH) >> 6; ty++) for (let tx = ox >> 6; tx < (ox + CH) >> 6; tx++) { if (tx >= TW || ty >= TW) continue; const p = propFor(w, tx, ty); if (p && P[p.kind]) P[p.kind].push(p); }
@@ -95,15 +98,16 @@ export class FP3D {
     const mv = Math.hypot(camX - this.lx, camY - this.ly); this.lx = camX; this.ly = camY; this.simT += dt;
     if (!me.veh && mv < 40) { this.bob += mv * 0.09; } const bobA = me.veh ? 0 : Math.min(1, mv / Math.max(dt, 1e-3) / 200);
     eye += Math.sin(this.bob) * 2.2 * bobA; const sway = Math.cos(this.bob * 0.5) * 1.2 * bobA;
-    const gu = this.grass.material.uniforms, du = this.dabMat.uniforms; gu.uNow.value = du.uNow.value = this.simT; gu.uPush.value.set(camX, camY, 34);
-    const ws = 0.8 + (S.rain || 0) * 1.6; gu.uWind.value.z = du.uWind.value.z = ws;
+    const au = this.air.uniforms; au.uNow.value = this.simT; au.uPush.value.set(camX, camY, 34, 1.4);
     const cam = this.cam, look = me.veh && me.veh.P.air ? -0.25 - me.veh.alt * 0.4 : -0.06; cam.position.set(camX - Math.sin(camA) * sway, eye, camY + Math.cos(camA) * sway); cam.lookAt(camX + Math.cos(camA) * 100, eye + look * 100, camY + Math.sin(camA) * 100);
     // sky, fog, light by time of day
     const sk = skyCols(h, S.rain); this.skyU.top.value.setRGB(sk[0][0] / 255, sk[0][1] / 255, sk[0][2] / 255, T3.SRGBColorSpace); this.skyU.bot.value.setRGB(sk[1][0] / 255, sk[1][1] / 255, sk[1][2] / 255, T3.SRGBColorSpace); this.sky.position.copy(cam.position);
-    this.scene.fog.color.copy(this.skyU.bot.value).lerp(new T3.Color(0x9cc4ec), 0.35); this.time.value = S.time.now / 1000; // hazy blue atmosphere
-    for (const m of this.ring) { const a = m.userData.a; m.position.set(camX + Math.cos(a) * (FAR - 150), 170, camY + Math.sin(a) * (FAR - 150)); m.lookAt(camX, 170, camY); } this.sun.intensity = 2.4 * (1 - dk * 0.8); this.hemi.intensity = 1.2 * (1 - dk * 0.55); const sunset = h > 15.3 && h < 20 ? Math.max(0, 1 - Math.abs(h - 18.3) / 3) : 0; this.sun.color.setRGB(1, 0.94 - sunset * 0.2, 0.82 - sunset * 0.36);
-    const sa = (h - 6) / 12 * Math.PI, sd = gu.uSun.value.set(-Math.cos(sa) * 0.8, Math.max(0.15, Math.sin(sa)), -0.35).normalize(); du.uSun.value.copy(sd); this.sun.position.copy(sd);
-    gu.uSunCol.value.copy(this.sun.color).multiplyScalar(1.05 * (1 - dk * 0.75)); du.uLit.value.copy(gu.uSunCol.value); gu.uAmb.value.setRGB(0.42, 0.5, 0.66).multiplyScalar(1 - dk * 0.6); du.uShade.value.setRGB(0.36, 0.43, 0.62).multiplyScalar(1 - dk * 0.55);
+    setAirFor(T3, this.air, h, dk, S.rain || 0, sk); this.time.value = S.time.now / 1000; // hazy blue atmosphere
+    for (const m of this.ring) { const a = m.userData.a; m.position.set(camX + Math.cos(a) * (FAR - 150), 170, camY + Math.sin(a) * (FAR - 150)); m.lookAt(camX, 170, camY); }
+    const sa = (h - 6) / 12 * Math.PI, sd = au.uSun.value.set(-Math.cos(sa) * 0.8, Math.max(0.18, Math.sin(sa)), -0.35).normalize();
+    const sx = Math.round(camX / 16) * 16, sz = Math.round(camY / 16) * 16; this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + sd.x * 1500, sd.y * 1500, sz + sd.z * 1500);
+    // neon lamps: the 4 nearest junction lamps
+    if (au.uLampOn.value) { let k = 0; const i0 = Math.round(camX / L), j0 = Math.round(camY / L); for (let dj = -1; dj <= 1 && k < 4; dj++) for (let di = -1; di <= 1 && k < 4; di++) { const i = i0 + di, j = j0 + dj; if (Math.abs(di) + Math.abs(dj) > 1 || !this.w.deg(i, j)) continue; au.uLamp.value[k++].set(i * L + 74, 150, j * L + 80, 260); } }
     for (const cl of this.clouds) { const u = cl.userData; u.a += dt * 0.004; cl.position.set(camX + Math.cos(u.a) * u.d, u.h, camY + Math.sin(u.a) * u.d); cl.material.opacity = 0.95 * (1 - dk * 0.7); }
     this.water.position.set(camX, -3, camY); this.waterTex.offset.set(camX / (FAR * 3) * 24 + S.time.now / 40000, camY / (FAR * 3) * 24 + S.time.now / 25000);
     // vehicles near the camera
