@@ -1,0 +1,81 @@
+<!doctype html><html><head><meta charset="utf-8"><title>assets check</title>
+<style>body{margin:0;background:#9fd3ff;overflow:hidden}#log{position:fixed;left:8px;top:8px;font:13px system-ui;background:#fff9;padding:6px 10px;border-radius:8px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><div id="log">loading…</div>
+<script type="module">
+// Showcase of the Blender-made assets: vehicles + props (assets/models) and the original sb_* people (assets/people),
+// the people animated with the shared Mixamo clips. ?cam=people|cars|props picks the view. window.__check reports.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true;
+r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9fd3ff'); scene.fog = new THREE.Fog('#bfe3ff', 30, 90);
+const cam = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 200);
+scene.add(new THREE.HemisphereLight('#cfe9ff', '#7a9a5a', 1.4));
+const sun = new THREE.DirectionalLight('#fff0d0', 2.6); sun.position.set(8, 14, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30 }); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#86b86a' }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(60, 8), new THREE.MeshStandardMaterial({ color: '#4a4c52' }));
+road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, 6); road.receiveShadow = true; scene.add(road);
+const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const shadows = o => o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+const report = { models: [], people: [], errors: [] };
+const cars = ['sedan', 'sports', 'muscle', 'police', 'taxi', 'pickup', 'van'];
+for (const [i, n] of cars.entries()) {
+  try { const g = await L.loadAsync(`../assets/models/veh_${n}.glb`); const m = g.scene; shadows(m);
+    m.position.set((i - 3) * 6, 0, 6); m.rotation.y = 0.5; scene.add(m);
+    const box = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    report.models.push({ n, size: box.toArray().map(v => +v.toFixed(2)), wheels: m.children.filter(c => /wheel/.test(c.name)).length });
+  } catch (e) { report.errors.push(n + ': ' + e.message); }
+}
+const props = ['palm', 'palm_tall', 'palm_bent', 'bush', 'lamp', 'traffic_light', 'hydrant', 'bin', 'bench', 'umbrella', 'cone'];
+for (const [i, n] of props.entries()) {
+  try { const g = await L.loadAsync(`../assets/models/prop_${n}.glb`); shadows(g.scene);
+    g.scene.position.set((i - 5) * 3.2, 0, -6); scene.add(g.scene); report.models.push({ n });
+  } catch (e) { report.errors.push(n + ': ' + e.message); }
+}
+// people + shared clips (same retarget as tests/people_check.html)
+const base_ = n => n.replace(/^mixamorig\d*[:_]?/i, '');
+function retarget(clip, model) {
+  const names = {}; let hipsY = 0;
+  model.traverse(o => { if (o.isBone) { names[base_(o.name)] = o.name; if (base_(o.name) === 'Hips') hipsY = o.position.y; } });
+  const ht = clip.tracks.find(t => base_(t.name.slice(0, t.name.lastIndexOf('.'))) === 'Hips' && t.name.endsWith('.position'));
+  const k = ht && ht.values[1] ? hipsY / ht.values[1] : 1, tracks = [];
+  for (const t of clip.tracks) {
+    const node = t.name.slice(0, t.name.lastIndexOf('.')), prop = t.name.slice(t.name.lastIndexOf('.') + 1), tg = names[base_(node)];
+    if (!tg || (prop === 'position' && base_(node) !== 'Hips')) continue;
+    const nt = t.clone(); nt.name = tg + '.' + prop; if (prop === 'position') nt.values = nt.values.map(v => v * k); tracks.push(nt);
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+const clips = {};
+for (const a of ['idle', 'walk', 'dance', 'phone', 'run', 'crouch_walk']) {
+  const g = await L.loadAsync(`../assets/people/anims/${a}.glb`); const c = g.animations.find(x => x.tracks.length);
+  for (const t of c.tracks) if (/Hips\.position$/.test(t.name) && ['walk', 'run', 'crouch_walk'].includes(a))
+    for (let i = 0; i < t.values.length; i += 3) { t.values[i] = t.values[0]; t.values[i + 2] = t.values[2]; }
+  c.name = a; clips[a] = c;
+}
+const mixers = [];
+const ppl = ['sb_tourist', 'sb_beachgirl', 'sb_hustler', 'sb_retiree', 'sb_skater', 'sb_clubber'];
+for (const [i, n] of ppl.entries()) {
+  try { const g = await L.loadAsync(`../assets/people/${n}.glb`); const m = g.scene; shadows(m);
+    m.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+    // height from the skeleton (head top), not the skinned mesh's bounding box
+    m.updateMatrixWorld(true); let top = 0, low = Infinity;
+    m.traverse(o => { if (o.isBone) { const y = o.getWorldPosition(new THREE.Vector3()).y; top = Math.max(top, y); low = Math.min(low, y); } });
+    const h = (top - Math.min(low, 0)) * 1.04; m.scale.multiplyScalar(1.75 / (h || 1));
+    m.position.set((i - 2.5) * 1.6, 0, 0); scene.add(m);
+    const mix = new THREE.AnimationMixer(m), c = clips[Object.keys(clips)[i % 6]];
+    mix.clipAction(retarget(c, m)).play(); mixers.push(mix); report.people.push({ n, clip: c.name, h: +h.toFixed(2) });
+  } catch (e) { report.errors.push(n + ': ' + e.message); }
+}
+const view = new URLSearchParams(location.search).get('cam') || 'all';
+const views = { all: [[0, 9, 26], [0, 1, 0]], people: [[0, 1.3, 4.2], [0, 0.95, 0]], cars: [[0, 5, 18], [0, 0.6, 6]], props: [[0, 5, 9], [0, 2.5, -6]] };
+cam.position.set(...views[view][0]); cam.lookAt(...views[view][1]);
+window.__check = report;
+document.getElementById('log').textContent = `${report.models.length} models, ${report.people.length} people, ${report.errors.length} errors`;
+const clock = new THREE.Clock();
+(function loop() { const dt = clock.getDelta(); mixers.forEach(m => m.update(dt)); r.render(scene, cam); requestAnimationFrame(loop); })();
+</script></body></html>
