@@ -7,6 +7,7 @@ import { T, L, NL, TW, WORLD, hash2, clamp, angDiff } from './util.js';
 import { TER, isWaterT } from './world.js';
 import { SKINS, HAIRC, CLOTH } from './look.js';
 import { FP3D, loadThree } from './fp3d.js';
+const FP3D_OPT = /[?&]fp3d\b/.test(location.search);
 const $ = id => document.getElementById(id);
 const FOG = 2600, NEAR = 4, TS = 160; // TS = world px covered by one facade image tile
 const FAC = { tower: 'office', office: 'office', hotel: 'hotel', shop: 'shop', house: 'house', warehouse: 'warehouse', hangar: 'warehouse', trailer: 'trailer', barn: 'barn', shack: 'barn' };
@@ -68,8 +69,8 @@ export class Views {
     if (side) { const sp = v ? Math.hypot(v.vx, v.vy) : 0; ta = -Math.PI / 2; tx = me.x + (v ? v.vx * 0.25 : 0); ty = me.y + 2200; camH = 240; fov = 0.36; pitch = 0.3; } // telephoto: near-orthographic side-on street
     else { ta = v ? v.a : me.a; tx = me.x; ty = me.y; camH = v ? (v.P.air ? 60 + v.alt * 1500 : v.P.bike ? 44 : 50) : (me.crouch ? 26 : me.swim ? 10 : 46); fov = 1.25; pitch = v && v.P.air ? 0.42 + v.alt * 0.25 : 0.5; if (!v) { this.bob += dt * (me.walk ? 9 : 0); camH += me.walk ? Math.sin(this.bob) * 2.2 : 0; } }
     const k = 1 - Math.exp(-dt * (side ? 6 : 14)); this.camX += (tx - this.camX) * k; this.camY += (ty - this.camY) * k; this.camA += angDiff(this.camA, ta) * (1 - Math.exp(-dt * (side ? 6 : 12)));
-    // FIRST PERSON = cel-shaded 3D (three.js), loaded on first use; the 2D column renderer below is only the fallback
-    if (!side && !this.fpFail) {
+    // first person is 2D pseudo-3D by default (road strips + scaled 2D sprites + 2D backdrops); the three.js painterly view is opt-in only (?fp3d)
+    if (!side && !this.fpFail && FP3D_OPT) {
       if (!this.fp) { if (!this._ld) this._ld = loadThree().then(() => { this.fp = new FP3D(S); this.apply(true); }).catch(e => { console.error('[fp3d]', e); this.fpFail = 1; S.ui.toast('3D view unavailable — using 2D first person'); }); }
       else { this.cv.style.opacity = 0; this.fp.cv.style.opacity = 1; this.fp.render(dt, this.camX, this.camY, this.camA, camH + 6, me); this.overlay(dt, false, now); return; }
     }
